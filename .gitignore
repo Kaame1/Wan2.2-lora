@@ -1,0 +1,22 @@
+# Never commit personal data or large binaries.
+photos/
+datasets/
+jobs/
+results/
+loras/
+*.safetensors
+*.pth
+*.onnx
+*.ckpt
+*.mp4
+*.webm
+*.jpg
+*.jpeg
+*.png
+*.webp
+
+# Local junk
+*.log
+.env
+__pycache__/
+.venv/

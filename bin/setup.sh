@@ -1,0 +1,356 @@
+#!/usr/bin/env bash
+# Idempotent setup of the Wan 2.2 LoRA + video pipeline on a RunPod Network Volume.
+# Run it on every new pod: finished steps are detected and skipped (about a minute).
+# The first run installs everything and downloads ~101 GB of models (30-60 min).
+#
+# Usage:
+#   bash bin/setup.sh                  full setup, or a quick re-check on a new pod
+#   bash bin/setup.sh --no-models      software only, skip model downloads
+#   bash bin/setup.sh --verify         also run deep checks (CUDA, ComfyUI node imports)
+#   bash bin/setup.sh --only STEP      one step: system|uv|python|musubi|comfyui|models|verify
+#
+# Env: WORKSPACE (default /workspace), HF_TOKEN (optional, raises download limits).
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+usage() { sed -n '6,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+ONLY=""
+DO_MODELS=1
+DO_VERIFY=0
+while (($#)); do
+  case "$1" in
+    --no-models) DO_MODELS=0 ;;
+    --verify)    DO_VERIFY=1 ;;
+    --only)      ONLY="${2:-}"; shift ;;
+    -h|--help)   usage; exit 0 ;;
+    *)           usage; die "unknown option: $1" ;;
+  esac
+  shift
+done
+
+CONSTRAINTS="$STATE_DIR/torch-constraints.txt"
+PIP_RAN=0
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+stamp_ok() { [[ -f "$1" && "$(cat "$1")" == "$2" ]]; }
+
+# Shallow-fetch one exact commit or tag into $dir; no-op when already there.
+git_sync() {
+  local dir="$1" repo="$2" ref="$3"
+  local pin="$dir/.git/pinned-ref"
+  if [[ -f "$pin" && "$(cat "$pin")" == "$ref" ]] && git -C "$dir" rev-parse -q --verify HEAD >/dev/null; then
+    return 0
+  fi
+  log "git: $(basename "$dir") @ $ref"
+  if [[ ! -d "$dir/.git" ]]; then
+    mkdir -p "$dir"
+    git -C "$dir" init -q
+    git -C "$dir" remote add origin "$repo"
+  fi
+  git -C "$dir" fetch -q --depth 1 origin "$ref"
+  git -C "$dir" -c advice.detachedHead=false checkout -q --force FETCH_HEAD
+  echo "$ref" > "$pin"
+}
+
+ensure_venv() {
+  local venv="$1"
+  if [[ ! -x "$venv/bin/python" ]] || ! "$venv/bin/python" -c 'import sys' >/dev/null 2>&1; then
+    log "venv: $venv (python $PYTHON_VERSION)"
+    uv venv --quiet --clear --python "$PYTHON_VERSION" "$venv"
+  fi
+}
+
+# Pin torch to the CUDA 12.8 build so no later install can swap it for another build.
+write_constraints() {
+  local tag="${TORCH_INDEX_URL##*/}"
+  mkdir -p "$STATE_DIR"
+  printf 'torch==%s+%s\ntorchvision==%s+%s\ntorchaudio==%s+%s\n' \
+    "$TORCH_VERSION" "$tag" "$TORCHVISION_VERSION" "$tag" "$TORCHAUDIO_VERSION" "$tag" > "$CONSTRAINTS"
+}
+
+install_torch() {
+  local venv="$1" audio="${2:-}" tag="${TORCH_INDEX_URL##*/}" have
+  have="$("$venv/bin/python" -c 'import importlib.metadata as m; print(m.version("torch"))' 2>/dev/null || true)"
+  [[ "$have" == "$TORCH_VERSION+$tag" ]] && return 0
+  log "torch $TORCH_VERSION+$tag -> $(basename "$venv") venv (~3 GB download)"
+  local pkgs=("torch==$TORCH_VERSION" "torchvision==$TORCHVISION_VERSION")
+  if [[ "$audio" == "--audio" ]]; then pkgs+=("torchaudio==$TORCHAUDIO_VERSION"); fi
+  uv pip install --quiet --python "$venv/bin/python" --index-url "$TORCH_INDEX_URL" "${pkgs[@]}"
+  PIP_RAN=1
+}
+
+comfy_args() { echo --models-directory "$MODELS_DIR" --disable-auto-launch; }
+
+# ---------------------------------------------------------------------------
+# Steps
+# ---------------------------------------------------------------------------
+step_preflight() {
+  [[ "$(uname -m)" == "x86_64" ]] || die "only x86_64 pods are supported"
+  if ! mountpoint -q "$WS"; then
+    warn "$WS is not a separate mount. Is the Network Volume attached? Data here is lost on Terminate."
+  fi
+  if command -v nvidia-smi >/dev/null 2>&1; then
+    log "GPU: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader 2>/dev/null | head -1)"
+  else
+    log "GPU: none (CPU pod). Fine for installing and downloading."
+  fi
+  log "volume $WS: $(human "$(free_bytes "$WS")") free"
+  if [[ -z "${TMUX:-}" && -t 1 ]]; then
+    warn "not inside tmux: if SSH drops, setup stops. Safer: tmux new -s setup"
+  fi
+}
+
+step_system() {
+  local need=() c
+  for c in git curl tmux ffmpeg rsync; do
+    command -v "$c" >/dev/null 2>&1 || need+=("$c")
+  done
+  # Runtime libraries for OpenCV, used by the ComfyUI node packs.
+  ldconfig -p 2>/dev/null | grep -q 'libGL\.so\.1' || need+=(libgl1)
+  ldconfig -p 2>/dev/null | grep -q 'libglib-2\.0\.so\.0' || need+=(libglib2.0-0)
+  if ((${#need[@]} == 0)); then
+    ok "system packages"
+    return
+  fi
+  local sudo=()
+  if ((EUID != 0)); then
+    if ! command -v sudo >/dev/null 2>&1; then
+      warn "not root and no sudo: install manually: ${need[*]}"
+      return
+    fi
+    sudo=(sudo)
+  fi
+  log "apt: installing ${need[*]}"
+  "${sudo[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+  "${sudo[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+    ca-certificates "${need[@]}" >/dev/null
+  ok "system packages installed"
+}
+
+step_uv() {
+  local have=""
+  [[ -x "$UV_INSTALL_DIR/uv" ]] && have="$("$UV_INSTALL_DIR/uv" --version | awk '{print $2}')"
+  if [[ "$have" == "$UV_VERSION" ]]; then
+    ok "uv $have"
+    return
+  fi
+  log "uv $UV_VERSION -> $UV_INSTALL_DIR"
+  local base="https://github.com/astral-sh/uv/releases/download/$UV_VERSION"
+  local tgz="uv-x86_64-unknown-linux-gnu.tar.gz" tmp want got
+  tmp="$(mktemp -d)"
+  curl -fsSL -o "$tmp/$tgz" "$base/$tgz"
+  curl -fsSL -o "$tmp/$tgz.sha256" "$base/$tgz.sha256"
+  want="$(awk '{print $1}' "$tmp/$tgz.sha256")"
+  got="$(sha256sum "$tmp/$tgz" | awk '{print $1}')"
+  [[ -n "$want" && "$want" == "$got" ]] || die "uv download checksum mismatch"
+  mkdir -p "$UV_INSTALL_DIR"
+  tar -xzf "$tmp/$tgz" -C "$UV_INSTALL_DIR" --strip-components=1
+  rm -rf "$tmp"
+  ok "uv $("$UV_INSTALL_DIR/uv" --version | awk '{print $2}')"
+}
+
+step_python() {
+  uv python install --quiet "$PYTHON_VERSION"
+  ok "python $(uv python find "$PYTHON_VERSION")"
+}
+
+step_musubi() {
+  git_sync "$MUSUBI_DIR" "$MUSUBI_REPO" "$MUSUBI_REF"
+  ensure_venv "$MUSUBI_VENV"
+  install_torch "$MUSUBI_VENV"
+  local stamp="$MUSUBI_VENV/.pipeline-stamp"
+  local want="musubi=$MUSUBI_REF torch=$TORCH_VERSION"
+  if stamp_ok "$stamp" "$want"; then
+    ok "musubi-tuner ${MUSUBI_REF:0:10}"
+    return
+  fi
+  log "musubi-tuner: installing dependencies"
+  uv pip install --quiet --python "$MUSUBI_VENV/bin/python" --constraint "$CONSTRAINTS" -e "$MUSUBI_DIR"
+  PIP_RAN=1
+  echo "$want" > "$stamp"
+  ok "musubi-tuner installed"
+}
+
+step_comfyui() {
+  git_sync "$COMFY_DIR" "$COMFY_REPO" "$COMFY_REF"
+  local reqs=(-r "$COMFY_DIR/requirements.txt")
+  local want="comfy=$COMFY_REF torch=$TORCH_VERSION"
+  local entry name url ref
+  for entry in "${COMFY_NODES[@]}"; do
+    IFS='|' read -r name url ref <<< "$entry"
+    git_sync "$COMFY_DIR/custom_nodes/$name" "$url" "$ref"
+    if [[ -f "$COMFY_DIR/custom_nodes/$name/requirements.txt" ]]; then
+      reqs+=(-r "$COMFY_DIR/custom_nodes/$name/requirements.txt")
+    fi
+    want+=" $name=$ref"
+  done
+  ensure_venv "$COMFY_VENV"
+  install_torch "$COMFY_VENV" --audio
+  local stamp="$COMFY_VENV/.pipeline-stamp"
+  if stamp_ok "$stamp" "$want"; then
+    ok "ComfyUI $COMFY_REF + ${#COMFY_NODES[@]} node packs"
+    return
+  fi
+  log "ComfyUI: installing dependencies"
+  uv pip install --quiet --python "$COMFY_VENV/bin/python" --constraint "$CONSTRAINTS" "${reqs[@]}"
+  PIP_RAN=1
+  echo "$want" > "$stamp"
+  ok "ComfyUI installed"
+}
+
+MISSING=()
+MISSING_BYTES=0
+TOTAL_BYTES=0
+plan_model() {
+  local dest="$1" size="$4"
+  TOTAL_BYTES=$((TOTAL_BYTES + size))
+  if [[ "$(file_size "$MODELS_DIR/$dest")" != "$size" ]]; then
+    MISSING+=("$dest")
+    MISSING_BYTES=$((MISSING_BYTES + size))
+  fi
+}
+
+fetch_model() {
+  local dest="$1" repo="$2" path="$3" size="$4"
+  local target="$MODELS_DIR/$dest"
+  local stage="$STAGE_DIR/${repo//\//__}"
+  [[ "$(file_size "$target")" == "$size" ]] && return 0
+  log "download $(human "$size")  $dest"
+  mkdir -p "$stage" "$(dirname "$target")"
+  local try
+  for try in 1 2 3; do
+    if hf_cli download "$repo" "$path" --local-dir "$stage" >/dev/null; then
+      break
+    fi
+    ((try < 3)) || die "giving up on $dest"
+    warn "download failed (try $try/3), retrying: $repo/$path"
+    sleep 10
+  done
+  local got
+  got="$(file_size "$stage/$path")"
+  if [[ "$got" != "$size" ]]; then
+    die "size mismatch for $dest: got $got, expected $size (upstream changed? update config/models.tsv)"
+  fi
+  mv -f "$stage/$path" "$target"
+  ok "$dest"
+}
+
+step_models() {
+  MISSING=(); MISSING_BYTES=0; TOTAL_BYTES=0
+  for_each_model plan_model
+  if ((${#MISSING[@]} == 0)); then
+    ok "models: all $(human "$TOTAL_BYTES") present"
+    return
+  fi
+  local free headroom=$((3 * 1024 * 1024 * 1024))
+  free="$(free_bytes "$WS")"
+  log "models: ${#MISSING[@]} to download, $(human "$MISSING_BYTES") (free: $(human "$free"))"
+  if ((free < MISSING_BYTES + headroom)); then
+    die "not enough space on $WS: need $(human $((MISSING_BYTES + headroom))), have $(human "$free"). Increase the volume size in RunPod -> Storage."
+  fi
+  if [[ -z "${HF_TOKEN:-}" ]]; then
+    log "HF_TOKEN not set: fine for these public models (a token only raises rate limits)"
+  fi
+  for_each_model fetch_model
+  rm -rf "$STAGE_DIR"
+  ok "models: all $(human "$TOTAL_BYTES") present"
+}
+
+step_verify() {
+  local v
+  log "verify: torch + CUDA"
+  for v in "$MUSUBI_VENV" "$COMFY_VENV"; do
+    if [[ ! -x "$v/bin/python" ]]; then
+      warn "missing venv $v"
+      continue
+    fi
+    "$v/bin/python" - "$(basename "$v")" <<'PY' || warn "torch check failed in $v"
+import sys, torch
+cuda = torch.cuda.is_available()
+gpu = torch.cuda.get_device_name(0) if cuda else "no GPU visible"
+print(f"  {sys.argv[1]:8s} torch {torch.__version__}, CUDA: {cuda} ({gpu})")
+PY
+  done
+  "$MUSUBI_VENV/bin/python" -c 'import musubi_tuner, accelerate, transformers' \
+    && ok "musubi-tuner imports" || warn "musubi-tuner import failed"
+
+  log "verify: ComfyUI loads its node packs (~1 min)"
+  local out
+  # shellcheck disable=SC2046
+  out="$(cd "$COMFY_DIR" && "$COMFY_VENV/bin/python" main.py --quick-test-for-ci --cpu $(comfy_args) 2>&1)" \
+    || warn "ComfyUI quick test exited with an error"
+  if grep -q 'IMPORT FAILED' <<< "$out"; then
+    grep 'IMPORT FAILED' <<< "$out" | sed 's/^/  /'
+    warn "some ComfyUI node packs failed to import (full log: $LOG_FILE)"
+    printf '%s\n' "$out" >> "$LOG_FILE"
+  else
+    ok "ComfyUI + node packs import"
+  fi
+
+  MISSING=(); MISSING_BYTES=0; TOTAL_BYTES=0
+  for_each_model plan_model
+  if ((${#MISSING[@]})); then
+    warn "missing models: ${MISSING[*]}"
+  else
+    ok "models: all present"
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+[[ -d "$WS" ]] || die "$WS does not exist. Deploy the pod with the Network Volume attached, or set WORKSPACE."
+mkdir -p "$MODELS_DIR" "$VENVS_DIR" "$JOBS_DIR" "$LOG_DIR" "$STATE_DIR"
+LOG_FILE="$LOG_DIR/setup-$(date +%Y%m%d-%H%M%S).log"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+step_preflight
+
+if [[ -n "$ONLY" ]]; then
+  case "$ONLY" in
+    system|uv|python|musubi|comfyui|models|verify) ;;
+    *) die "unknown step: $ONLY (system|uv|python|musubi|comfyui|models|verify)" ;;
+  esac
+  if [[ "$ONLY" != system && "$ONLY" != uv ]] && ! command -v uv >/dev/null 2>&1; then
+    die "uv is not installed yet: run the full bin/setup.sh first"
+  fi
+  write_constraints
+  "step_$ONLY"
+  exit 0
+fi
+
+FIRST_RUN=1
+[[ -f "$STATE_DIR/setup.ok" ]] && FIRST_RUN=0
+
+step_system
+step_uv
+step_python
+write_constraints
+step_musubi
+step_comfyui
+if ((DO_MODELS)); then
+  step_models
+else
+  log "models: skipped (--no-models)"
+fi
+if ((DO_VERIFY || FIRST_RUN || PIP_RAN)); then
+  step_verify
+fi
+
+# The package cache lives on the container disk and is useless after install.
+if ((PIP_RAN)); then
+  uv cache clean --quiet || true
+fi
+
+if ((DO_MODELS)); then
+  {
+    echo "date=$(date -Is)"
+    echo "musubi=$MUSUBI_REF comfy=$COMFY_REF torch=$TORCH_VERSION uv=$UV_VERSION"
+  } > "$STATE_DIR/setup.ok"
+fi
+
+log "done in $((SECONDS / 60))m $((SECONDS % 60))s. Volume: $(human "$(free_bytes "$WS")") free. Log: $LOG_FILE"
+log "start ComfyUI: bash $REPO_DIR/bin/comfyui.sh   (RunPod: Connect -> HTTP 8188)"

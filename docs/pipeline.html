@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конвейер Wan на RunPod</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Onest:wght@500;700&display=swap">
+<style>
+/* Layout: one reading column (max 1040px); each figure spans the column and scrolls sideways on phones */
+:root {
+  --bg: #F4F6F8;
+  --surface: #FFFFFF;
+  --fg: #18202B;
+  --fg-soft: #4A5566;
+  --muted: #5F6B7C;
+  --line: #C8D0DB;
+  --auto: #0E7C74;
+  --auto-bg: #E3F4F1;
+  --you: #B45F06;
+  --you-bg: #FFF3E2;
+  --vol: #2F5BD3;
+  --vol-bg: #E8EEFC;
+  --home-bg: #EEF1F5;
+  --code-bg: #E9EDF2;
+  --font-head: "Onest", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111419; --surface: #191E25; --fg: #E5E9F0; --fg-soft: #A3AEBE; --muted: #95A0B0;
+    --line: #364050; --auto: #3CC8B4; --auto-bg: #12302C; --you: #F2A443; --you-bg: #33240F;
+    --vol: #7C9CF5; --vol-bg: #1A2442; --home-bg: #1F252E; --code-bg: #1D232C;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111419; --surface: #191E25; --fg: #E5E9F0; --fg-soft: #A3AEBE; --muted: #95A0B0;
+  --line: #364050; --auto: #3CC8B4; --auto-bg: #12302C; --you: #F2A443; --you-bg: #33240F;
+  --vol: #7C9CF5; --vol-bg: #1A2442; --home-bg: #1F252E; --code-bg: #1D232C;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 15px; line-height: 1.55; }
+.wrap {
+  max-width: 1040px; margin: 0 auto; display: grid; gap: 52px;
+  padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+header { display: grid; gap: 14px; }
+.eyebrow { font: 500 12px/1.4 var(--font-mono); letter-spacing: .04em; color: var(--muted); }
+h1 { font: 700 clamp(28px, 4.2vw, 40px)/1.1 var(--font-head); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font: 700 22px/1.2 var(--font-head); margin: 0; text-wrap: balance; }
+p { margin: 0; max-width: 65ch; }
+.lede { font-size: 16px; }
+code { font-family: var(--font-mono); font-size: .92em; }
+.legend { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 13px; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 8px; }
+.sw { width: 22px; height: 14px; border-radius: 4px; border: 1.5px solid var(--line); background: var(--surface); flex: none; }
+.sw.auto { border-color: var(--auto); }
+.sw.you { border-color: var(--you); background: var(--you-bg); }
+.sw.vol { border-color: var(--vol); }
+.sw.home { background: var(--home-bg); }
+.sw.alt { border-style: dashed; border-color: var(--fg-soft); }
+section { display: grid; gap: 16px; min-width: 0; }
+.sec-head { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
+.sec-head .file { font: 500 13px var(--font-mono); color: var(--muted); }
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+figcaption { font-size: 14px; color: var(--muted); max-width: 78ch; }
+pre { margin: 0; background: var(--code-bg); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 13px/1.65 var(--font-mono); color: var(--fg); }
+pre .c { color: var(--muted); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 24px; margin: 0; }
+.facts div { display: grid; gap: 2px; min-width: 0; }
+.facts dt { font-size: 11.5px; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+.facts dd { margin: 0; font-size: 14px; }
+ul.notes { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 72ch; }
+footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+
+/* Diagram styles: every color comes from the theme tokens above */
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.25; }
+svg .box.auto { stroke: var(--auto); stroke-width: 1.5; }
+svg .box.key { fill: var(--auto-bg); stroke: var(--auto); stroke-width: 2.75; }
+svg .box.you { fill: var(--you-bg); stroke: var(--you); stroke-width: 1.5; }
+svg .box.vol { stroke: var(--vol); stroke-width: 1.75; }
+svg .box.home { fill: var(--home-bg); stroke: var(--line); }
+svg .box.alt { stroke: var(--fg-soft); stroke-dasharray: 5 4; }
+svg .item { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+svg .t-head { font: 700 14px var(--font-head); fill: var(--fg); }
+svg .t-title { font: 600 12.5px var(--font-ui); fill: var(--fg); }
+svg .t-sub { font: 400 11px var(--font-ui); fill: var(--muted); }
+svg .t-mono { font: 400 11.5px var(--font-mono); fill: var(--fg); }
+svg .t-edge { font: 500 10.5px var(--font-ui); fill: var(--fg-soft); }
+svg .edge { stroke: var(--fg-soft); stroke-width: 1.4; fill: none; }
+svg .edge.dash { stroke-dasharray: 5 4; }
+svg .arrowhead { fill: var(--fg-soft); }
+svg .bar-vol { fill: var(--vol-bg); stroke: var(--vol); stroke-width: 1.25; }
+svg .bar-gpu { fill: var(--auto-bg); stroke: var(--auto); stroke-width: 1.25; }
+svg .guide { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">План · триггер sofiaL1 · Wan 2.2 на RunPod</div>
+    <h1>Конвейер Wan на RunPod</h1>
+    <p class="lede">Два скрипта: <code>train_lora.sh</code> делает из твоих фото LoRA, <code>make_video.sh</code> вставляет тебя в 5-секундный ролик. Схемы показывают, где лежат файлы, что делает каждый шаг и где нужен твой выбор.</p>
+    <ul class="legend">
+      <li><span class="sw auto"></span>делает скрипт сам</li>
+      <li><span class="sw you"></span>решаешь ты</li>
+      <li><span class="sw vol"></span>лежит на volume, переживает Terminate</li>
+      <li><span class="sw home"></span>у тебя на компьютере</li>
+      <li><span class="sw alt"></span>запасной вариант</li>
+    </ul>
+  </header>
+
+  <!-- 1. Topology -->
+  <section>
+    <div class="sec-head"><h2>Где что живёт</h2></div>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 960 340" role="img" aria-label="Три места: твой компьютер, временный GPU-под и постоянный Network Volume. Компьютер обменивается файлами с подом по rsync и запускает скрипты по ssh; под монтирует volume в /workspace; S3 — запасной путь сразу на volume.">
+          <defs>
+            <marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
+            </marker>
+          </defs>
+
+          <!-- Home -->
+          <rect class="box home" x="20" y="30" width="220" height="250" rx="10"/>
+          <text class="t-head" x="130" y="58" text-anchor="middle">Твой компьютер</text>
+          <text class="t-sub" x="130" y="76" text-anchor="middle">Ubuntu · ssh · rsync</text>
+          <rect class="item" x="40" y="92" width="180" height="30" rx="6"/>
+          <text class="t-mono" x="130" y="112" text-anchor="middle">photos/ + .txt</text>
+          <rect class="item" x="40" y="132" width="180" height="30" rx="6"/>
+          <text class="t-mono" x="130" y="152" text-anchor="middle">clips/*.mp4</text>
+          <rect class="item" x="40" y="172" width="180" height="30" rx="6"/>
+          <text class="t-mono" x="130" y="192" text-anchor="middle">loras/ (бэкап)</text>
+          <rect class="item" x="40" y="212" width="180" height="30" rx="6"/>
+          <text class="t-mono" x="130" y="232" text-anchor="middle">results/*.mp4</text>
+
+          <!-- Pod -->
+          <rect class="box auto" x="380" y="30" width="220" height="250" rx="10"/>
+          <text class="t-head" x="490" y="58" text-anchor="middle">GPU-под A40 48 ГБ</text>
+          <text class="t-sub" x="490" y="76" text-anchor="middle">временный · ~$0.59/ч</text>
+          <rect class="item" x="400" y="92" width="180" height="30" rx="6"/>
+          <text class="t-mono" x="490" y="112" text-anchor="middle">bin/*.sh — запуск</text>
+          <rect class="item" x="400" y="132" width="180" height="30" rx="6"/>
+          <text class="t-mono" x="490" y="152" text-anchor="middle">musubi-tuner</text>
+          <rect class="item" x="400" y="172" width="180" height="30" rx="6"/>
+          <text class="t-mono" x="490" y="192" text-anchor="middle">ComfyUI :8188</text>
+          <text class="t-sub" x="490" y="232" text-anchor="middle">Terminate → под удалён,</text>
+          <text class="t-sub" x="490" y="250" text-anchor="middle">файлы остаются на volume</text>
+
+          <!-- Volume -->
+          <rect class="box vol" x="740" y="30" width="200" height="250" rx="10"/>
+          <text class="t-head" x="840" y="58" text-anchor="middle">Network Volume</text>
+          <text class="t-sub" x="840" y="76" text-anchor="middle">/workspace · 200 ГБ · ~$14/мес</text>
+          <rect class="item" x="755" y="92" width="170" height="30" rx="6"/>
+          <text class="t-mono" x="840" y="112" text-anchor="middle">bin/*.sh</text>
+          <rect class="item" x="755" y="132" width="170" height="30" rx="6"/>
+          <text class="t-mono" x="840" y="152" text-anchor="middle">models/ ~160 ГБ</text>
+          <rect class="item" x="755" y="172" width="170" height="30" rx="6"/>
+          <text class="t-mono" x="840" y="192" text-anchor="middle">jobs/ train · video</text>
+          <rect class="item" x="755" y="212" width="170" height="30" rx="6"/>
+          <text class="t-mono" x="840" y="232" text-anchor="middle">ComfyUI/ · musubi/</text>
+
+          <!-- Home <-> Pod -->
+          <line class="edge" x1="240" y1="110" x2="378" y2="110" marker-end="url(#m1)"/>
+          <text class="t-edge" x="310" y="102" text-anchor="middle">rsync: фото, ролики</text>
+          <line class="edge" x1="380" y1="160" x2="242" y2="160" marker-end="url(#m1)"/>
+          <text class="t-edge" x="310" y="152" text-anchor="middle">rsync: LoRA, mp4</text>
+          <line class="edge" x1="240" y1="210" x2="378" y2="210" marker-end="url(#m1)"/>
+          <text class="t-edge" x="310" y="202" text-anchor="middle">ssh: запуск скрипта</text>
+
+          <!-- Pod <-> Volume -->
+          <line class="edge" x1="603" y1="150" x2="737" y2="150" marker-start="url(#m1)" marker-end="url(#m1)"/>
+          <text class="t-edge" x="670" y="142" text-anchor="middle">монтируется</text>
+          <text class="t-edge" x="670" y="168" text-anchor="middle">в /workspace</text>
+
+          <!-- S3 fallback -->
+          <path class="edge dash" d="M130,280 V306 H840 V283" marker-end="url(#m1)"/>
+          <text class="t-edge" x="485" y="326" text-anchor="middle">S3: файлы прямо на volume, без запущенного пода (если ДЦ поддерживает)</text>
+        </svg>
+      </div>
+      <figcaption>Под одноразовый: всё, что нужно дольше одной сессии, лежит на volume. Твой компьютер общается с подом по SSH. S3 — запасной путь сразу на volume, когда пода нет.</figcaption>
+    </figure>
+  </section>
+
+  <!-- 2. Training -->
+  <section>
+    <div class="sec-head"><h2>Обучение LoRA</h2><span class="file">train_lora.sh</span></div>
+    <pre><span class="c"># from your computer</span>
+rsync -avP photos/ pod:/workspace/jobs/train/sofia_v1/images/
+ssh pod 'bash /workspace/bin/train_lora.sh --name sofia_v1 --trigger sofiaL1'
+rsync -avP pod:/workspace/models/loras/sofia_v1/ ./loras/sofia_v1/</pre>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 960 300" role="img" aria-label="Обучение: фото с подписями проходят шаги подписи, кэш латентов, кэш текста, обучение high и low noise, превью по эпохам; ты выбираешь эпоху, лучшая LoRA сохраняется на volume с info.json и копируется домой.">
+          <defs>
+            <marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
+            </marker>
+          </defs>
+
+          <!-- Row 1, left to right -->
+          <rect class="box home" x="30" y="30" width="180" height="68" rx="8"/>
+          <text class="t-title" x="120" y="55" text-anchor="middle">photos/ + .txt</text>
+          <text class="t-sub" x="120" y="73" text-anchor="middle">20–30 фото, rsync</text>
+          <text class="t-sub" x="120" y="88" text-anchor="middle">--name --trigger</text>
+
+          <rect class="box auto" x="270" y="30" width="180" height="68" rx="8"/>
+          <text class="t-title" x="360" y="55" text-anchor="middle">1 · Подписи</text>
+          <text class="t-sub" x="360" y="73" text-anchor="middle">триггер в начало</text>
+          <text class="t-sub" x="360" y="88" text-anchor="middle">нет .txt → автоподпись</text>
+
+          <rect class="box auto" x="510" y="30" width="180" height="68" rx="8"/>
+          <text class="t-title" x="600" y="55" text-anchor="middle">2 · Кэш латентов</text>
+          <text class="t-sub" x="600" y="73" text-anchor="middle">VAE кодирует фото</text>
+          <text class="t-sub" x="600" y="88" text-anchor="middle">один раз на датасет</text>
+
+          <rect class="box auto" x="750" y="30" width="180" height="68" rx="8"/>
+          <text class="t-title" x="840" y="55" text-anchor="middle">3 · Кэш текста</text>
+          <text class="t-sub" x="840" y="73" text-anchor="middle">umT5 кодирует подписи</text>
+          <text class="t-sub" x="840" y="88" text-anchor="middle">потом выгружается</text>
+
+          <line class="edge" x1="210" y1="64" x2="268" y2="64" marker-end="url(#m2)"/>
+          <text class="t-edge" x="240" y="56" text-anchor="middle">фото</text>
+          <line class="edge" x1="450" y1="64" x2="508" y2="64" marker-end="url(#m2)"/>
+          <text class="t-edge" x="480" y="56" text-anchor="middle">подписи</text>
+          <line class="edge" x1="690" y1="64" x2="748" y2="64" marker-end="url(#m2)"/>
+          <text class="t-edge" x="720" y="56" text-anchor="middle">латенты</text>
+
+          <!-- Turn down -->
+          <line class="edge" x1="840" y1="98" x2="840" y2="168" marker-end="url(#m2)"/>
+          <text class="t-edge" x="830" y="138" text-anchor="end">латенты + эмбеддинги</text>
+
+          <!-- Row 2, right to left -->
+          <rect class="box key" x="750" y="170" width="180" height="68" rx="8"/>
+          <text class="t-title" x="840" y="195" text-anchor="middle">4 · Обучение</text>
+          <text class="t-sub" x="840" y="213" text-anchor="middle">musubi · high + low noise</text>
+          <text class="t-sub" x="840" y="228" text-anchor="middle">fp8 · ~40 эпох · 2–4 ч</text>
+
+          <rect class="box auto" x="510" y="170" width="180" height="68" rx="8"/>
+          <text class="t-title" x="600" y="195" text-anchor="middle">5 · Превью</text>
+          <text class="t-sub" x="600" y="213" text-anchor="middle">1 кадр на чекпоинт</text>
+          <text class="t-sub" x="600" y="228" text-anchor="middle">каждые 5 эпох, один сид</text>
+
+          <rect class="box you" x="270" y="170" width="180" height="68" rx="8"/>
+          <text class="t-title" x="360" y="195" text-anchor="middle">Ты выбираешь эпоху</text>
+          <text class="t-sub" x="360" y="213" text-anchor="middle">самая похожая и ещё</text>
+          <text class="t-sub" x="360" y="228" text-anchor="middle">слушается промпта</text>
+
+          <rect class="box vol" x="30" y="170" width="180" height="68" rx="8"/>
+          <text class="t-title" x="120" y="195" text-anchor="middle">6 · Сохранение</text>
+          <text class="t-sub" x="120" y="213" text-anchor="middle">loras/&lt;name&gt;/ + info.json</text>
+          <text class="t-sub" x="120" y="228" text-anchor="middle">остальное удаляется</text>
+
+          <line class="edge" x1="750" y1="204" x2="692" y2="204" marker-end="url(#m2)"/>
+          <text class="t-edge" x="720" y="196" text-anchor="middle">чекпоинты</text>
+          <line class="edge" x1="510" y1="204" x2="452" y2="204" marker-end="url(#m2)"/>
+          <text class="t-edge" x="480" y="196" text-anchor="middle">превью</text>
+          <line class="edge" x1="270" y1="204" x2="212" y2="204" marker-end="url(#m2)"/>
+          <text class="t-edge" x="240" y="196" text-anchor="middle">эпоха N</text>
+
+          <!-- Backup home -->
+          <line class="edge" x1="120" y1="238" x2="120" y2="282" marker-end="url(#m2)"/>
+          <text class="t-edge" x="132" y="270">rsync → бэкап у тебя дома</text>
+        </svg>
+      </div>
+      <figcaption>Шаги 1–5 идут без тебя. От тебя нужно одно: посмотреть превью и назвать лучшую эпоху. В <code>info.json</code> записан триггер, поэтому дальше достаточно указать имя LoRA.</figcaption>
+    </figure>
+    <dl class="facts">
+      <div><dt>На входе</dt><dd>20–30 фото, подписи <code>.txt</code> по желанию</dd></div>
+      <div><dt>На выходе</dt><dd>LoRA ~150–600 МБ + <code>info.json</code></dd></div>
+      <div><dt>Время и цена</dt><dd>2–4 ч на A40, около $2–3</dd></div>
+      <div><dt>Несколько LoRA</dt><dd>папки в очередь, учатся по одной</dd></div>
+    </dl>
+  </section>
+
+  <!-- 3. Video -->
+  <section>
+    <div class="sec-head"><h2>Ролик с тобой</h2><span class="file">make_video.sh</span></div>
+    <pre>rsync -avP clip.mp4 pod:/workspace/jobs/video/test01/
+ssh pod 'bash /workspace/bin/make_video.sh test01 --prep'     <span class="c"># cut clip, save frame0.jpg</span>
+rsync -avP pod:/workspace/jobs/video/test01/frame0.jpg .    <span class="c"># look: who to replace?</span>
+ssh pod 'bash /workspace/bin/make_video.sh test01 --lora sofia_v1 --point 640,360'
+rsync -avP pod:/workspace/jobs/video/test01/out.mp4 .</pre>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 960 385" role="img" aria-label="Генерация: верхняя ветка делает из LoRA референс-картинку тебя в костюме, средняя ветка готовит ролик, ты указываешь точкой, кого заменить, разметка даёт позу и маску; Wan Animate заменяет человека, затем ffmpeg возвращает оригинальный звук. Пунктиром показан вариант VACE, который рисует сцену заново.">
+          <defs>
+            <marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
+            </marker>
+          </defs>
+
+          <!-- Lane A: reference image -->
+          <rect class="box vol" x="15" y="30" width="150" height="64" rx="8"/>
+          <text class="t-title" x="90" y="54" text-anchor="middle">sofia_v1 + промпт</text>
+          <text class="t-sub" x="90" y="71" text-anchor="middle">LoRA из обучения</text>
+          <text class="t-sub" x="90" y="85" text-anchor="middle">«костюм Наруто…»</text>
+
+          <rect class="box auto" x="215" y="30" width="165" height="64" rx="8"/>
+          <text class="t-title" x="297" y="54" text-anchor="middle">2 · Референс</text>
+          <text class="t-sub" x="297" y="71" text-anchor="middle">Wan T2V, 1 кадр</text>
+          <text class="t-sub" x="297" y="85" text-anchor="middle">полный рост, N штук</text>
+
+          <rect class="box you" x="430" y="30" width="165" height="64" rx="8"/>
+          <text class="t-title" x="512" y="54" text-anchor="middle">Ты выбираешь ref</text>
+          <text class="t-sub" x="512" y="71" text-anchor="middle">лучший из N</text>
+          <text class="t-sub" x="512" y="85" text-anchor="middle">или авто: первый</text>
+
+          <!-- Lane B: the clip -->
+          <rect class="box home" x="15" y="150" width="150" height="64" rx="8"/>
+          <text class="t-title" x="90" y="174" text-anchor="middle">clip.mp4</text>
+          <text class="t-sub" x="90" y="191" text-anchor="middle">5 с, 2–3 человека</text>
+          <text class="t-sub" x="90" y="205" text-anchor="middle">rsync с компьютера</text>
+
+          <rect class="box auto" x="215" y="150" width="165" height="64" rx="8"/>
+          <text class="t-title" x="297" y="174" text-anchor="middle">1 · ffmpeg</text>
+          <text class="t-sub" x="297" y="191" text-anchor="middle">fps и размер</text>
+          <text class="t-sub" x="297" y="205" text-anchor="middle">frame0.jpg + звук</text>
+
+          <rect class="box auto" x="430" y="150" width="165" height="64" rx="8"/>
+          <text class="t-title" x="512" y="174" text-anchor="middle">3 · Разметка</text>
+          <text class="t-sub" x="512" y="191" text-anchor="middle">DWPose: поза, лицо</text>
+          <text class="t-sub" x="512" y="205" text-anchor="middle">SAM2: маска по x,y</text>
+
+          <rect class="box key" x="645" y="150" width="145" height="64" rx="8"/>
+          <text class="t-title" x="717" y="174" text-anchor="middle">4 · Wan Animate</text>
+          <text class="t-sub" x="717" y="191" text-anchor="middle">режим замены</text>
+          <text class="t-sub" x="717" y="205" text-anchor="middle">ты вместо человека</text>
+
+          <rect class="box vol" x="840" y="150" width="110" height="64" rx="8"/>
+          <text class="t-title" x="895" y="174" text-anchor="middle">5 · out.mp4</text>
+          <text class="t-sub" x="895" y="191" text-anchor="middle">кадры + звук</text>
+          <text class="t-sub" x="895" y="205" text-anchor="middle">rsync домой</text>
+
+          <!-- Lane C: your pick + alternative -->
+          <rect class="box you" x="430" y="262" width="165" height="64" rx="8"/>
+          <text class="t-title" x="512" y="286" text-anchor="middle">Ты: --point x,y</text>
+          <text class="t-sub" x="512" y="303" text-anchor="middle">смотришь frame0.jpg</text>
+          <text class="t-sub" x="512" y="317" text-anchor="middle">кого заменить</text>
+
+          <rect class="box alt" x="645" y="262" width="145" height="64" rx="8"/>
+          <text class="t-title" x="717" y="286" text-anchor="middle">VACE + LoRA</text>
+          <text class="t-sub" x="717" y="303" text-anchor="middle">вариант Б</text>
+          <text class="t-sub" x="717" y="317" text-anchor="middle">сцена рисуется заново</text>
+
+          <!-- Lane A edges -->
+          <line class="edge" x1="165" y1="62" x2="213" y2="62" marker-end="url(#m3)"/>
+          <line class="edge" x1="380" y1="62" x2="428" y2="62" marker-end="url(#m3)"/>
+          <path class="edge" d="M595,62 H717 V148" marker-end="url(#m3)"/>
+          <text class="t-edge" x="656" y="54" text-anchor="middle">ref.png</text>
+
+          <!-- Lane B edges -->
+          <line class="edge" x1="165" y1="182" x2="213" y2="182" marker-end="url(#m3)"/>
+          <line class="edge" x1="380" y1="182" x2="428" y2="182" marker-end="url(#m3)"/>
+          <text class="t-edge" x="405" y="174" text-anchor="middle">кадры</text>
+          <line class="edge" x1="595" y1="182" x2="643" y2="182" marker-end="url(#m3)"/>
+          <text class="t-edge" x="620" y="174" text-anchor="middle">поза</text>
+          <text class="t-edge" x="620" y="199" text-anchor="middle">маска</text>
+          <line class="edge" x1="790" y1="182" x2="838" y2="182" marker-end="url(#m3)"/>
+          <text class="t-edge" x="815" y="174" text-anchor="middle">кадры</text>
+
+          <!-- Your pick of the person -->
+          <path class="edge" d="M275,214 V294 H428" marker-end="url(#m3)"/>
+          <text class="t-edge" x="352" y="286" text-anchor="middle">frame0.jpg</text>
+          <line class="edge" x1="512" y1="262" x2="512" y2="216" marker-end="url(#m3)"/>
+          <text class="t-edge" x="520" y="243">x,y</text>
+
+          <!-- Alternative B: VACE bypasses Animate -->
+          <path class="edge dash" d="M580,214 V240 H717 V260" marker-end="url(#m3)"/>
+          <path class="edge dash" d="M790,294 H870 V216" marker-end="url(#m3)"/>
+
+          <!-- Audio bypasses generation -->
+          <path class="edge" d="M235,214 V360 H895 V216" marker-end="url(#m3)"/>
+          <text class="t-edge" x="565" y="352" text-anchor="middle">звук оригинала (audio.wav) обходит генерацию</text>
+        </svg>
+      </div>
+      <figcaption>Две ветки сходятся в Wan Animate. Верхняя рисует тебя в костюме по LoRA, средняя разбирает ролик на позу и маску нужного человека. Звук идёт в обход и возвращается в конце. Пунктир — вариант Б (VACE): из ролика берутся только движения, а сцена рисуется заново по промпту.</figcaption>
+    </figure>
+    <ul class="notes">
+      <li>В кадре 2–3 человека: <code>--point</code> выбирает одного, остальные остаются как в оригинале.</li>
+      <li>Чтобы заменить второго человека, делаем второй проход по готовому <code>out.mp4</code>.</li>
+      <li>Тесты в 480p, финал в 720p. В очередь можно положить сразу 24 ролика.</li>
+    </ul>
+  </section>
+
+  <!-- 4. Session & billing -->
+  <section>
+    <div class="sec-head"><h2>Одна сессия и оплата</h2></div>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 960 190" role="img" aria-label="Сессия: Deploy, setup.sh, очередь задач, rsync домой, Terminate. GPU оплачивается только между Deploy и Terminate, volume оплачивается всегда.">
+          <defs>
+            <marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/>
+            </marker>
+          </defs>
+
+          <text class="t-sub" x="65" y="44" text-anchor="middle">между</text>
+          <text class="t-sub" x="65" y="58" text-anchor="middle">сессиями</text>
+          <text class="t-sub" x="895" y="44" text-anchor="middle">между</text>
+          <text class="t-sub" x="895" y="58" text-anchor="middle">сессиями</text>
+
+          <rect class="box auto" x="130" y="20" width="124" height="56" rx="8"/>
+          <text class="t-title" x="192" y="44" text-anchor="middle">Deploy</text>
+          <text class="t-sub" x="192" y="62" text-anchor="middle">A40 + volume</text>
+
+          <rect class="box auto" x="274" y="20" width="124" height="56" rx="8"/>
+          <text class="t-title" x="336" y="44" text-anchor="middle">setup.sh</text>
+          <text class="t-sub" x="336" y="62" text-anchor="middle">проверка ~20 с</text>
+
+          <rect class="box key" x="418" y="20" width="124" height="56" rx="8"/>
+          <text class="t-title" x="480" y="44" text-anchor="middle">Очередь задач</text>
+          <text class="t-sub" x="480" y="62" text-anchor="middle">train · video</text>
+
+          <rect class="box auto" x="562" y="20" width="124" height="56" rx="8"/>
+          <text class="t-title" x="624" y="44" text-anchor="middle">rsync домой</text>
+          <text class="t-sub" x="624" y="62" text-anchor="middle">LoRA, mp4</text>
+
+          <rect class="box auto" x="706" y="20" width="124" height="56" rx="8"/>
+          <text class="t-title" x="768" y="44" text-anchor="middle">Terminate</text>
+          <text class="t-sub" x="768" y="62" text-anchor="middle">под удалён</text>
+
+          <line class="edge" x1="254" y1="48" x2="272" y2="48" marker-end="url(#m4)"/>
+          <line class="edge" x1="398" y1="48" x2="416" y2="48" marker-end="url(#m4)"/>
+          <line class="edge" x1="542" y1="48" x2="560" y2="48" marker-end="url(#m4)"/>
+          <line class="edge" x1="686" y1="48" x2="704" y2="48" marker-end="url(#m4)"/>
+
+          <line class="guide" x1="130" y1="80" x2="130" y2="178"/>
+          <line class="guide" x1="830" y1="80" x2="830" y2="178"/>
+
+          <rect class="bar-vol" x="10" y="100" width="940" height="28" rx="6"/>
+          <text class="t-title" x="480" y="119" text-anchor="middle">Volume · ~$14 в месяц · оплачивается всегда</text>
+          <rect class="bar-gpu" x="130" y="140" width="700" height="28" rx="6"/>
+          <text class="t-title" x="480" y="159" text-anchor="middle">GPU · ~$0.59/ч · только от Deploy до Terminate</text>
+        </svg>
+      </div>
+      <figcaption>GPU стоит денег только между Deploy и Terminate, volume — всё время. Поэтому задачи копятся за неделю и идут одним пакетом. Первый запуск <code>setup.sh</code> займёт ~30–40 минут, дальше он только проверяет, что всё на месте.</figcaption>
+    </figure>
+  </section>
+
+  <footer>Это план, а не готовые скрипты. Перед тем как их писать, сверю флаги musubi-tuner и ноды ComfyUI для Wan Animate с текущими версиями.</footer>
+</div>
+</body>
+</html>
