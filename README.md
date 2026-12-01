@@ -6,7 +6,7 @@ LoRA своего лица для **Wan 2.2 14B** и вставка себя в 
 |---|---|---|
 | `bin/setup.sh` | Ставит всё на volume один раз; на новом поде проверяет и пропускает готовое | ✅ готов |
 | `bin/comfyui.sh` | Запускает ComfyUI на порту 8188 с моделями с volume | ✅ готов |
-| `bin/train_lora.sh` | Фото → LoRA (подписи, кэш, обучение, превью по эпохам) | ⏳ следующий |
+| `bin/train_lora.sh` | Фото → LoRA (подписи, кэш, обучение, превью по эпохам) | ✅ готов |
 | `bin/make_video.sh` | Ролик 5 с + LoRA → ты вместо выбранного человека, со звуком оригинала | ⏳ потом |
 
 Схема всего процесса: [`docs/pipeline.html`](docs/pipeline.html) (скачать и открыть в браузере).
@@ -39,6 +39,56 @@ bash /workspace/Wan2.2-lora/bin/setup.sh
 git -C /workspace/Wan2.2-lora pull          # fresh scripts
 bash /workspace/Wan2.2-lora/bin/setup.sh    # ~1 min: only apt packages for the new container
 ```
+
+## Обучение LoRA
+
+Под: **A40 / RTX A6000 / L40S** (48 ГБ) с этим volume. Сначала `setup.sh` (на новом поде), потом:
+
+**1. Фото на volume** (с твоего компьютера). 20–30 фото, разные ракурсы, свет, фон и одежда, на фото только ты. Подписи `.txt` с тем же именем по желанию: каких нет, скрипт напишет сам.
+```bash
+rsync -avP photos/ pod:/workspace/jobs/train/NAME/images/
+```
+
+**2. Подписи и проверка** (по желанию, но полезно):
+```bash
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --trigger WORD --caption-only
+rsync -avP pod:/workspace/jobs/train/NAME/images/*.txt ./photos/     # check and fix at home
+rsync -avP ./photos/*.txt pod:/workspace/jobs/train/NAME/images/
+```
+Подписи пишет Qwen2.5-VL: описывает одежду, причёску, позу, фон и свет, но не черты лица. Скрипт ставит триггер-слово первым. Модель для подписей (16.6 ГБ) скачивается на Container Disk, не на volume.
+
+**3. Обучение** (в `tmux`):
+```bash
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --trigger WORD
+```
+- Одна LoRA учится сразу для обеих моделей Wan 2.2: high noise и low noise.
+- Каждые 5 эпох сохраняется чекпоинт и 3 превью (портрет, город ночью, «ниндзя» — проверка, что причёску и одежду можно менять). Превью рисует low noise модель.
+- Если под оборвался, та же команда продолжит с последней сохранённой эпохи.
+- Триггер запоминается в `jobs/train/NAME/job.env`, потом `--trigger` можно не писать.
+
+**4. Выбор эпохи.** Скачай превью и выбери эпоху, где лицо уже похоже, а одежда и фон ещё слушаются промпта:
+```bash
+rsync -avP pod:/workspace/jobs/train/NAME/output/sample/ ./previews/NAME/
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --pick 25
+rsync -avP pod:/workspace/models/loras/NAME/ ./loras/NAME/              # backup at home
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --clean       # free volume space
+```
+LoRA публикуется в `/workspace/models/loras/NAME/NAME.safetensors` вместе с `info.json` (триггер, эпоха, настройки). В ComfyUI её ставят на **обе** ветки, high и low, сила 0.8–1.0.
+
+**Несколько LoRA подряд:** файл со строками `NAME TRIGGER`, затем `train_lora.sh --queue file.txt`. Если одна упадёт, очередь пойдёт дальше.
+
+| Флаг | По умолчанию | Что это |
+|---|---|---|
+| `--epochs` / `--save-every` | 40 / 5 | эпохи и как часто сохранять чекпоинт и превью |
+| `--lr` | 2e-4 | скорость обучения |
+| `--dim` / `--alpha` | 32 / 16 | размер LoRA |
+| `--resolution` | 960 | размер фото при обучении |
+| `--repeats` | 1 | сколько раз каждое фото за эпоху |
+| `--shift` | 3.0 | discrete flow shift |
+| `--mem` | auto | `gpu` (обе модели в VRAM, нужно 48 ГБ), `offload`, `swap:N` для карт на 24 ГБ |
+| `--no-previews`, `--recache`, `--restart`, `--dry-run` | | без превью; пересчитать кэш; учить заново; только показать команды |
+
+Свои промпты для превью: `jobs/train/NAME/preview_prompts.txt`, по строке на промпт, `{trigger}` заменится на триггер. Формат опций musubi: `--w 640 --h 832 --f 1 --d 42 --s 20`.
 
 ## Флаги `setup.sh`
 | Флаг | Что делает |
@@ -90,6 +140,7 @@ bash /workspace/Wan2.2-lora/bin/setup.sh    # ~1 min: only apt packages for the 
 torch собран под CUDA 12.8: такие сборки работают на любом драйвере RunPod серий 12.x и 13.x, поэтому venv не ломаются при переезде на другой хост.
 
 ## Заметки для следующих скриптов
-- В musubi `--offload_inactive_dit` работает только **без** `--blocks_to_swap`. При выгрузке неактивной модели нужно примерно 42 ГБ RAM, это стоит проверить на поде с A40.
-- musubi не принимает веса `fp8_scaled`, поэтому для обучения скачиваются fp16.
+- В musubi `--offload_inactive_dit` работает только **без** `--blocks_to_swap`. На 48 ГБ ни то, ни другое не нужно: обе модели в fp8 (~30 ГБ) помещаются в VRAM, это режим `--mem gpu`.
+- musubi не принимает веса `fp8_scaled`, поэтому для обучения скачиваются fp16 и квантуются на лету (`--fp8_base --fp8_scaled`).
+- Формат LoRA от musubi (`lora_unet_*`) ComfyUI читает напрямую, конвертировать не нужно.
 - Для замены человека нужен Wan 2.2 Animate (v1). Wan Animate 2 только переносит движение и генерирует фон по промпту; это кандидат на «вариант Б» вместо VACE (+16.7 ГБ).

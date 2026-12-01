@@ -19,6 +19,12 @@ MUSUBI_REF=f8a1b03794a49239a3539015075f5123d6c07d66   # 2026-09-27, musubi-tuner
 COMFY_REPO=https://github.com/Comfy-Org/ComfyUI.git
 COMFY_REF=v0.46.0                 # 2026-11-18, native WanAnimateToVideo + int8_convrot weights
 
+# Captioning model for train_lora.sh (musubi's caption_images_by_qwen_vl.py).
+# Downloaded on demand to the container disk, NOT to the volume (16.6 GB).
+CAPTIONER_REPO=Comfy-Org/Qwen-Image_ComfyUI
+CAPTIONER_PATH=split_files/text_encoders/qwen_2.5_vl_7b.safetensors
+CAPTIONER_SIZE=16584415576
+
 # ComfyUI custom node packs needed by the Wan 2.2 Animate "replace a person" workflow.
 # Format: "dir_name|git_url|commit"
 COMFY_NODES=(
