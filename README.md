@@ -7,7 +7,8 @@ LoRA своего лица для **Wan 2.2 14B** и вставка себя в 
 | `bin/setup.sh` | Ставит всё на volume один раз; на новом поде проверяет и пропускает готовое | ✅ готов |
 | `bin/comfyui.sh` | Запускает ComfyUI на порту 8188 с моделями с volume | ✅ готов |
 | `bin/train_lora.sh` | Фото → LoRA (подписи, кэш, обучение, превью по эпохам) | ✅ готов |
-| `bin/make_video.sh` | Ролик 5 с + LoRA → ты вместо выбранного человека, со звуком оригинала | ⏳ потом |
+| `bin/make_video.sh` | Ролик 5 с + LoRA → ты вместо выбранного человека, со звуком оригинала | ✅ готов |
+| `bin/comfy.py` | Собирает графы ComfyUI в коде и запускает их без интерфейса (для `make_video.sh`) | ✅ готов |
 
 Схема всего процесса: [`docs/pipeline.html`](docs/pipeline.html) (скачать и открыть в браузере).
 
@@ -89,6 +90,57 @@ LoRA публикуется в `/workspace/models/loras/NAME/NAME.safetensors` �
 | `--no-previews`, `--recache`, `--restart`, `--dry-run` | | без превью; пересчитать кэш; учить заново; только показать команды |
 
 Свои промпты для превью: `jobs/train/NAME/preview_prompts.txt`, по строке на промпт, `{trigger}` заменится на триггер. Формат опций musubi: `--w 640 --h 832 --f 1 --d 42 --s 20`.
+
+## Ролик с тобой
+
+Под с 48 ГБ, как для обучения. ComfyUI запускается сам в фоне при первой задаче и остаётся работать: следующие ролики не ждут загрузки моделей. Остановить: `make_video.sh --stop`.
+
+**1. Ролик на volume.** Любой формат (mp4, mov, mkv…), имя файла `clip.*`:
+```bash
+rsync -avP my_clip.mp4 pod:/workspace/jobs/video/test01/clip.mp4
+```
+
+**2. Подготовка** (можно сразу несколько: `test01 test02 --prep`):
+```bash
+bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --prep            # --start 12 --max-seconds 5 to cut a part
+rsync -avP pod:/workspace/jobs/video/test01/pick.html ./
+```
+Скрипт приводит ролик к 16 кадрам/с и размеру ~832×480 (с `--hq` — ~1280×720) с сохранением пропорций, отдельно сохраняет звук. Открой `pick.html` в браузере: **клик** по человеку, которого заменить (зелёная точка), **Shift+клик** по соседу, если люди стоят близко (красная). Страница сама соберёт команду.
+
+**3. Замена:**
+```bash
+# reference picture made from your LoRA (outfit via --ref-prompt)
+bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --lora NAME --ref-prompt "black leather jacket, jeans"
+# or your own full-body photo as the reference
+bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --ref /workspace/my_photo.jpg
+rsync -avP pod:/workspace/jobs/video/test01/out.mp4 pod:/workspace/jobs/video/test01/compare.mp4 pod:/workspace/jobs/video/test01/check_mask.png ./
+```
+- `out.mp4` — результат со звуком оригинала, `compare.mp4` — оригинал и результат рядом.
+- `check_mask.png`, `check_pose.png`, `check_face.png` — первый кадр: кого заменили (чёрная область), найденная поза, лицо. Если заменили не того — поставь точку точнее или добавь `--not`.
+- Референс сохраняется как `ref.png` и переиспользуется. Новый — через `--ref-prompt`; выбрать из нескольких: `--refs --lora NAME --ref-prompt "..." --count 4`, потом `--ref refs/ref_03.png`.
+
+**Как это устроено** (`bin/comfy.py`, граф по официальному шаблону ComfyUI для Wan 2.2 Animate):
+1. SAM2 по твоей точке ведёт выбранного человека через весь ролик (маска).
+2. Всё, кроме этого человека, закрашивается, и только потом ViTPose ищет позу и лицо: детектор не перескочит на соседа.
+3. Wan 2.2 Animate в режиме замены: фон из оригинала, на месте маски — персонаж с референса, движения из позы. LightX2V (6 шагов) + relight LoRA под освещение сцены.
+4. Ролики длиннее 81 кадра генерируются кусками по 77 кадров, каждый следующий продолжает движение с 5 последних кадров.
+5. Кадры + звук оригинала → mp4 через ffmpeg.
+
+**Очередь:** файл, где каждая строка — аргументы одной задачи, затем `make_video.sh --queue file.txt`:
+```
+test01 --point 412,230 --lora me_v1 --ref-prompt "orange ninja jumpsuit, spiky blond hair"
+test02 --point 300,180 --not 520,200 --lora me_v1
+```
+
+| Флаг | По умолчанию | Что это |
+|---|---|---|
+| `--hq` | 480p | подготовить ролик в ~720p (в ~2.5 раза дольше) |
+| `--fps` / `--start` / `--max-seconds` | 16 / 0 / 10 | частота кадров, откуда и сколько секунд брать |
+| `--seed` / `--steps` | 42 / 6 | другой сид — другой вариант |
+| `--relight` | 1.0 | подгонка света персонажа под сцену (0 — выкл.) |
+| `--identity X` | выкл. | эксперимент: твоя LoRA поверх модели Animate (0.3–0.6) |
+| `--fast` | | референсы за 4 шага вместо 20 |
+| `--keep-frames`, `--dry-run` | | оставить PNG-кадры; только записать граф в `logs/` |
 
 ## Флаги `setup.sh`
 | Флаг | Что делает |

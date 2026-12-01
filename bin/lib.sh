@@ -20,6 +20,7 @@ STATE_DIR="$WS/.state"
 STAGE_DIR="$WS/.cache/hf-stage"      # partial downloads survive a pod restart
 MUSUBI_VENV="$VENVS_DIR/musubi"
 COMFY_VENV="$VENVS_DIR/comfyui"
+COMFY_OUT="$WS/jobs/.comfy-output"   # ComfyUI output dir; bin/comfy.py moves results out of it
 
 # Container-disk cache (wiped on Terminate, never eats volume space).
 LOCAL_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"

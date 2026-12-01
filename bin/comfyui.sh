@@ -6,8 +6,9 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 [[ -x "$COMFY_VENV/bin/python" ]] || die "ComfyUI is not installed yet: run bin/setup.sh first"
+mkdir -p "$COMFY_OUT"
 cd "$COMFY_DIR"
 exec "$COMFY_VENV/bin/python" main.py \
   --listen 0.0.0.0 --port "${COMFY_PORT:-8188}" \
-  --models-directory "$MODELS_DIR" --disable-auto-launch \
+  --models-directory "$MODELS_DIR" --output-directory "$COMFY_OUT" --disable-auto-launch \
   "$@"
