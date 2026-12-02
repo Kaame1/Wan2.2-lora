@@ -358,6 +358,7 @@ case "$MODE" in
     exit 0
     ;;
   queue)
+    ((DRY_RUN)) || take_lock gpu "A GPU job (training or video)"
     mkdir -p "$LOG_DIR"
     exec > >(tee -a "$LOG_DIR/video-queue-$(date +%Y%m%d-%H%M%S).log") 2>&1
     run_queue
@@ -370,6 +371,7 @@ command -v ffmpeg >/dev/null || die "ffmpeg is missing: run bin/setup.sh"
 if ((DRY_RUN == 0)) && [[ "$MODE" != prep ]]; then
   [[ -x "$COMFY_VENV/bin/python" ]] || die "ComfyUI is not installed: run bin/setup.sh"
   command -v nvidia-smi >/dev/null 2>&1 || die "no GPU visible: deploy a GPU pod"
+  take_lock gpu "A GPU job (training or video)"
 fi
 
 [[ "$MODE" != run || ${#JOBS[@]} -eq 1 ]] || die "make one video at a time (or use --queue)"

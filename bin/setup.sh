@@ -304,6 +304,7 @@ PY
 # ---------------------------------------------------------------------------
 [[ -d "$WS" ]] || die "$WS does not exist. Deploy the pod with the Network Volume attached, or set WORKSPACE."
 mkdir -p "$MODELS_DIR" "$VENVS_DIR" "$JOBS_DIR" "$LOG_DIR" "$STATE_DIR"
+take_lock setup "setup.sh"
 LOG_FILE="$LOG_DIR/setup-$(date +%Y%m%d-%H%M%S).log"
 exec > >(tee -a "$LOG_FILE") 2>&1
 

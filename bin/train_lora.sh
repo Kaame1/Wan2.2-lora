@@ -498,6 +498,7 @@ step_queue() {
 # Main
 # ---------------------------------------------------------------------------
 if [[ "$MODE" == queue ]]; then
+  ((DRY_RUN)) || take_lock gpu "A GPU job (training or video)"
   mkdir -p "$LOG_DIR"
   RUN_LOG="$LOG_DIR/train-queue-$(date +%Y%m%d-%H%M%S).log"
   exec > >(tee -a "$RUN_LOG") 2>&1
@@ -521,6 +522,7 @@ case "$MODE" in
     log "check/edit the captions, then train: bash $REPO_DIR/bin/train_lora.sh --name $NAME"
     ;;
   train)
+    ((DRY_RUN)) || take_lock gpu "A GPU job (training or video)"
     load_trigger
     if [[ -n "$OLD_TRIGGER" ]]; then RECACHE=1; fi
     collect_images

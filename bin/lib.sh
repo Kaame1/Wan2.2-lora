@@ -49,6 +49,16 @@ human()      { numfmt --to=si --suffix=B "$1"; }
 free_bytes() { df --output=avail -B1 "$1" | tail -1 | tr -d ' '; }
 file_size()  { stat -c %s "$1" 2>/dev/null || echo 0; }
 
+# One-at-a-time guard (flock). Child processes of the lock holder skip it via the env flag.
+take_lock() {
+  local name="$1" what="$2" flag="PIPELINE_LOCK_${1^^}"
+  [[ -n "${!flag:-}" ]] && return 0
+  mkdir -p "$STATE_DIR"
+  exec 9>"$STATE_DIR/$name.lock"
+  flock -n 9 || die "$what is already running in another terminal. Check it: tmux attach -t work"
+  export "$flag=1"
+}
+
 # Run the Hugging Face CLI from a throwaway uv tool env (no venv needed).
 hf_cli() { uvx --quiet --python "$PYTHON_VERSION" --from "huggingface_hub==$HF_HUB_VERSION" hf "$@"; }
 
