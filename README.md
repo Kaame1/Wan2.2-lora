@@ -11,7 +11,8 @@ LoRA своего лица для **Wan 2.2 14B** и вставка себя в 
 | `bin/comfy.py` | Собирает графы ComfyUI в коде и запускает их без интерфейса (для `make_video.sh`) | ✅ готов |
 
 Схема всего процесса: [`docs/pipeline.html`](docs/pipeline.html) (скачать и открыть в браузере).
-**Пошаговая инструкция** — что где лежит, что куда копировать и какие команды запускать: [`docs/step-by-step.md`](docs/step-by-step.md).
+**Полное руководство для новичка** — запуск пода, все папки деревом, где менять промпты, все параметры, проблемы: [`docs/manual.md`](docs/manual.md) (то же с оглавлением и кнопками копирования: `docs/manual.html`, открыть в браузере).
+Короткая шпаргалка по шагам: [`docs/step-by-step.md`](docs/step-by-step.md).
 
 ## Сессия на поде (каждый раз одинаково)
 
@@ -61,6 +62,7 @@ bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --trigger WORD
 ```bash
 rsync -avP pod:/workspace/jobs/train/NAME/output/sample/ ./previews/NAME/
 bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --pick 25
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --pick 40 --as NAME_e40   # optional: keep another epoch
 rsync -avP pod:/workspace/models/loras/NAME/ ./loras/NAME/              # backup at home
 bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --clean       # free disk space
 ```

@@ -8,6 +8,7 @@
 #   bash bin/train_lora.sh --name NAME --trigger WORD         captions (if missing) -> cache -> train -> previews
 #   bash bin/train_lora.sh --name NAME --trigger WORD --caption-only   write missing captions, then stop
 #   bash bin/train_lora.sh --name NAME --pick EPOCH           publish that epoch to /workspace/models/loras/NAME/
+#   bash bin/train_lora.sh --name NAME --pick EPOCH --as NEW  publish it under another name (keep several epochs)
 #   bash bin/train_lora.sh --name NAME --clean                free space: cache, resume states, unpicked epochs
 #   bash bin/train_lora.sh --queue FILE [options]             train several in a row; FILE lines: "NAME TRIGGER"
 #
@@ -17,10 +18,11 @@
 #   --mem auto|gpu|offload|swap:N [auto]  --no-previews  --recache  --restart  --dry-run
 #
 # Re-running the same command resumes an interrupted training from its last saved epoch.
+# Own caption instruction: jobs/train/NAME/caption_prompt.txt; own preview prompts: jobs/train/NAME/preview_prompts.txt
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # Prompt for the captioning model. The trigger word is added in front afterwards,
 # so the face itself stays undescribed and gets bound to the trigger.
@@ -33,7 +35,7 @@ Refer to the subject as 'the person'. No lists, no markdown."
 # ---------------------------------------------------------------------------
 # Arguments
 # ---------------------------------------------------------------------------
-NAME="" TRIGGER="" MODE=train PICK_EPOCH="" QUEUE_FILE=""
+NAME="" TRIGGER="" MODE=train PICK_EPOCH="" QUEUE_FILE="" AS_NAME=""
 EPOCHS=40 SAVE_EVERY=5 LR=2e-4 DIM=32 ALPHA=16 RES=960 REPEATS=1 SHIFT=3.0 SEED=42
 MEM=auto PREVIEWS=1 RECACHE=0 RESTART=0 DRY_RUN=0
 PASS_ARGS=()   # training options forwarded to every job of a --queue
@@ -46,6 +48,7 @@ while (($#)); do
     --trigger)      TRIGGER="$(val "$@")"; shift ;;
     --caption-only) MODE=caption ;;
     --pick)         MODE=pick; PICK_EPOCH="$(val "$@")"; shift ;;
+    --as)           AS_NAME="$(val "$@")"; shift ;;
     --clean)        MODE=clean ;;
     --queue)        MODE=queue; QUEUE_FILE="$(val "$@")"; shift ;;
     --epochs)       EPOCHS="$(val "$@")";     PASS_ARGS+=("$1" "$2"); shift ;;
@@ -193,6 +196,10 @@ step_captions() {
   done
   if ((${#missing[@]})); then
     log "captions: ${#missing[@]} photos have no .txt, writing them with Qwen2.5-VL"
+    if [[ -s "$JOB/caption_prompt.txt" ]]; then
+      CAPTION_PROMPT="$(tr '\n' ' ' < "$JOB/caption_prompt.txt")"
+      log "using your caption instruction from $JOB/caption_prompt.txt"
+    fi
     require_gpu
     require_install
     get_captioner
@@ -424,13 +431,17 @@ step_pick() {
   [[ -f "$src" ]] || die "no checkpoint for epoch $PICK_EPOCH in $OUT"
   [[ -f "$JOB/train.env" ]] || die "missing $JOB/train.env (was this LoRA trained with this script?)"
   load_trigger
+  local pub="${AS_NAME:-$NAME}"
+  [[ "$pub" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "--as: letters, digits, '_', '-', '.' only (got '$pub')"
+  LORA_DIR="$MODELS_DIR/loras/$pub"
   mkdir -p "$LORA_DIR"
-  cp -f "$src" "$LORA_DIR/$NAME.safetensors"
+  cp -f "$src" "$LORA_DIR/$pub.safetensors"
   # shellcheck disable=SC1091
   source "$JOB/train.env"
   cat > "$LORA_DIR/info.json" <<EOF
 {
-  "name": "$NAME",
+  "name": "$pub",
+  "trained_as": "$NAME",
   "trigger": "$TRIGGER",
   "epoch": $((10#$PICK_EPOCH)),
   "base_model": "Wan2.2 T2V A14B",
@@ -444,11 +455,11 @@ step_pick() {
   "published": "$(date -Is)"
 }
 EOF
-  ok "published $LORA_DIR/$NAME.safetensors (epoch $PICK_EPOCH, $(human "$(file_size "$src")"))"
+  ok "published $LORA_DIR/$pub.safetensors (epoch $PICK_EPOCH, $(human "$(file_size "$src")")); use it as --lora $pub"
   cat <<EOF
 
 Back it up on your computer:
-  rsync -avP pod:$LORA_DIR/ ./loras/$NAME/
+  rsync -avP pod:$LORA_DIR ~/wan/loras/
 Free the training leftovers when you are sure:
   bash $REPO_DIR/bin/train_lora.sh --name $NAME --clean
 EOF

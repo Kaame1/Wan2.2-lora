@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wan2.2-lora — руководство</title>
+<style>
+/* Layout: sticky table of contents on the left, one reading column on the right */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --fg: #1a2030; --muted: #5d6879; --line: #d5dbe4;
+  --accent: #1f6feb; --code-bg: #eef1f5; --code-fg: #1a2030;
+  --pc: #0e7c74; --pc-bg: #e3f4f1; --pod: #8a4b08; --pod-bg: #fff1dd;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --mono: "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151b; --surface: #1a1f27; --fg: #e4e8ef; --muted: #9aa4b3; --line: #343c4a;
+    --accent: #6ea8fe; --code-bg: #0f1318; --code-fg: #dfe5ee;
+    --pc: #45c9b6; --pc-bg: #12302c; --pod: #f2a443; --pod-bg: #33240f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151b; --surface: #1a1f27; --fg: #e4e8ef; --muted: #9aa4b3; --line: #343c4a;
+  --accent: #6ea8fe; --code-bg: #0f1318; --code-fg: #dfe5ee;
+  --pc: #45c9b6; --pc-bg: #12302c; --pod: #f2a443; --pod-bg: #33240f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font); }
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); max-width: 1320px; margin: 0 auto; }
+nav.toc { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 24px;
+  border-right: 1px solid var(--line); font-size: 14px; }
+nav.toc .title { font-weight: 700; font-size: 15px; margin-bottom: 12px; }
+nav.toc ul { list-style: none; margin: 0; padding-left: 12px; }
+nav.toc > div > ul { padding-left: 0; }
+nav.toc li { margin: 4px 0; }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a.active { color: var(--accent); }
+main { padding: 28px max(20px, env(safe-area-inset-right, 0px)) 80px max(20px, env(safe-area-inset-left, 0px)); min-width: 0; }
+article { max-width: 900px; }
+h1 { font-size: 34px; line-height: 1.15; margin: 8px 0 18px; text-wrap: balance; }
+h2 { font-size: 25px; margin: 52px 0 14px; padding-top: 14px; border-top: 1px solid var(--line); text-wrap: balance; }
+h3 { font-size: 19px; margin: 30px 0 10px; }
+a { color: var(--accent); }
+hr { display: none; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: .9em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { position: relative; background: var(--code-bg); color: var(--code-fg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 13.5px/1.55 var(--mono); }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; font-family: var(--font); }
+.copy { position: absolute; top: 8px; right: 8px; font: 12px var(--font); padding: 3px 10px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; opacity: .85; }
+.copy:hover, .copy:focus-visible { opacity: 1; color: var(--accent); outline: 2px solid var(--accent); }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; background: var(--surface); }
+th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--surface); }
+.badge { display: inline-block; font: 700 12px/1 var(--font); padding: 4px 7px; border-radius: 6px; letter-spacing: .03em;
+  vertical-align: 2px; }
+.badge.pc { color: var(--pc); background: var(--pc-bg); }
+.badge.pod { color: var(--pod); background: var(--pod-bg); }
+li.task { list-style: none; margin-left: -1.2em; }
+li.task::before { content: "☐"; margin-right: .5em; color: var(--muted); }
+.theme { position: fixed; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); font: 13px var(--font);
+  padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  nav.toc { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 20px 16px; }
+  h1 { font-size: 27px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+</head>
+<body>
+<button class="theme" id="theme" type="button">Тема</button>
+<div class="layout">
+<nav class="toc"><div class="title">Содержание</div><div class="toc">
+<ul>
+<li><a href="#1-что-это-и-как-устроено">1. Что это и как устроено</a></li>
+<li><a href="#2-словарик">2. Словарик</a></li>
+<li><a href="#3-один-раз-подготовка-компьютера-и-runpod">3. Один раз: подготовка компьютера и RunPod</a><ul>
+<li><a href="#31-папки-на-компьютере">3.1. Папки на компьютере</a></li>
+<li><a href="#32-ssh-ключ-для-runpod">3.2. SSH-ключ для RunPod</a></li>
+<li><a href="#33-деньги">3.3. Деньги</a></li>
+</ul>
+</li>
+<li><a href="#4-где-что-лежит">4. Где что лежит</a><ul>
+<li><a href="#41-на-твоём-компьютере">4.1. На твоём компьютере</a></li>
+<li><a href="#42-на-поде">4.2. На поде</a></li>
+<li><a href="#43-в-репозитории">4.3. В репозитории</a></li>
+</ul>
+</li>
+<li><a href="#5-сессия-на-поде-запуск">5. Сессия на поде: запуск</a><ul>
+<li><a href="#51-создать-под">5.1. Создать под</a></li>
+<li><a href="#52-подключиться">5.2. Подключиться</a></li>
+<li><a href="#53-установка">5.3. Установка</a></li>
+</ul>
+</li>
+<li><a href="#6-сценарий-а-сделать-lora">6. Сценарий А: сделать LoRA</a><ul>
+<li><a href="#61-фото-дома">6.1. Фото (дома)</a></li>
+<li><a href="#62-отправить-фото-и-сделать-подписи">6.2. Отправить фото и сделать подписи</a></li>
+<li><a href="#63-проверить-подписи">6.3. Проверить подписи</a></li>
+<li><a href="#64-обучение">6.4. Обучение</a></li>
+<li><a href="#65-выбрать-эпоху-по-превью">6.5. Выбрать эпоху по превью</a></li>
+<li><a href="#66-опубликовать-и-забрать">6.6. Опубликовать и забрать</a></li>
+</ul>
+</li>
+<li><a href="#7-сценарий-б-ролики-с-готовой-lora">7. Сценарий Б: ролики с готовой LoRA</a><ul>
+<li><a href="#71-подготовить-ролик-дома-бесплатно">7.1. Подготовить ролик (дома, бесплатно)</a></li>
+<li><a href="#72-выбрать-человека">7.2. Выбрать человека</a></li>
+<li><a href="#73-очередь-wanqueuetxt">7.3. Очередь: ~/wan/queue.txt</a></li>
+<li><a href="#74-отправить-и-запустить">7.4. Отправить и запустить</a></li>
+<li><a href="#75-забрать-результаты">7.5. Забрать результаты</a></li>
+<li><a href="#76-не-получилось-что-менять">7.6. Не получилось — что менять</a></li>
+</ul>
+</li>
+<li><a href="#8-где-менять-промпты">8. Где менять промпты</a><ul>
+<li><a href="#81-примеры">8.1. Примеры</a></li>
+</ul>
+</li>
+<li><a href="#9-все-параметры">9. Все параметры</a><ul>
+<li><a href="#91-train_lorash">9.1. train_lora.sh</a></li>
+<li><a href="#92-make_videosh">9.2. make_video.sh</a></li>
+<li><a href="#93-setupsh">9.3. setup.sh</a></li>
+</ul>
+</li>
+<li><a href="#10-время-и-деньги-a40-059ч">10. Время и деньги (A40, ~$0.59/ч)</a></li>
+<li><a href="#11-перед-terminate">11. Перед Terminate</a></li>
+<li><a href="#12-частые-проблемы">12. Частые проблемы</a></li>
+<li><a href="#13-шпаргалка">13. Шпаргалка</a></li>
+</ul>
+</div>
+</nav>
+<main><article>
+<h1 id="wan22-lora-полное-руководство">Wan2.2-lora: полное руководство</h1>
+<p>Это руководство для тех, кто делает всё впервые. Оно проводит от «у меня есть аккаунт RunPod» до готовой LoRA своего лица и роликов, где ты стоишь на месте другого человека.</p>
+<p>Обозначения в командах:</p>
+<ul>
+<li><span class="badge pc">ПК</span> — терминал на твоём компьютере;</li>
+<li><span class="badge pod">ПОД</span> — терминал пода. Туда попадаешь командой <code>ssh pod</code>.</li>
+</ul>
+<p>Комментарии внутри команд написаны по-английски, команды можно копировать как есть.</p>
+<hr />
+<h2 id="1-что-это-и-как-устроено">1. Что это и как устроено</h2>
+<p>Здесь две вещи:</p>
+<ol>
+<li><strong>LoRA твоего лица.</strong> Небольшой файл (сотни МБ), который «учит» видеомодель Wan 2.2 рисовать тебя по слову-триггеру, например <code>sofiaL1</code>. Обучается один раз на 20–40 твоих фото.</li>
+<li><strong>Ролики с тобой.</strong> Берёшь любой короткий ролик, кликаешь по человеку в кадре, и Wan 2.2 Animate заменяет его на тебя. Движения, камера, фон и звук остаются от оригинала.</li>
+</ol>
+<p>Вся тяжёлая работа идёт на <strong>арендованной видеокарте RunPod (под)</strong>. Под <strong>одноразовый</strong>: создал, поработал, скачал результаты, удалил (Terminate). Всё ценное хранится <strong>у тебя на компьютере</strong>.</p>
+<pre class="mermaid">flowchart LR
+  subgraph PC[&quot;Твой компьютер: бесплатно, хранит всё ценное&quot;]
+    photos[&quot;Фото&lt;br/&gt;~/wan/photos/me_v1&quot;]
+    clips[&quot;Ролики&lt;br/&gt;~/wan/clips&quot;]
+    prep[&quot;#45;#45;prep дома&lt;br/&gt;pick.html → queue.txt&quot;]
+    loras[(&quot;Твои LoRA&lt;br/&gt;~/wan/loras&quot;)]
+    results[(&quot;Готовые видео&lt;br/&gt;~/wan/results&quot;)]
+  end
+  subgraph POD[&quot;Под RunPod: платно, живёт одну сессию&quot;]
+    setup[&quot;setup.sh&lt;br/&gt;~10 мин&quot;]
+    train[&quot;train_lora.sh&lt;br/&gt;~2.5–3 ч&quot;]
+    video[&quot;make_video.sh&lt;br/&gt;~5 мин на ролик&quot;]
+  end
+  setup --&gt; train
+  setup --&gt; video
+  photos --&gt;|rsync| train
+  train --&gt;|&quot;#45;#45;pick, rsync&quot;| loras
+  clips --&gt; prep
+  prep --&gt;|&quot;rsync: задания + очередь&quot;| video
+  loras --&gt;|rsync| video
+  video --&gt;|rsync| results
+</pre>
+<p><strong>Почему без Network Volume.</strong> Установка с нуля занимает ~10 минут: модели качаются со скоростью около 1 ГБ/с, это примерно $0.10 за сессию. Volume стоит $10.50 в месяц и привязывает к одному региону, где видеокарты бывают заняты днями. Без него можно брать A40 там, где она свободна.</p>
+<hr />
+<h2 id="2-словарик">2. Словарик</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Слово</th>
+<th>Что это</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Под (pod)</strong></td>
+<td>Арендованный компьютер с видеокартой на RunPod. Платишь, пока он запущен</td>
+</tr>
+<tr>
+<td><strong>Terminate</strong></td>
+<td>Удалить под. Всё, что было на нём, исчезает, оплата прекращается</td>
+</tr>
+<tr>
+<td><strong>ssh / rsync</strong></td>
+<td><code>ssh pod</code> — зайти в терминал пода; <code>rsync</code> — копировать файлы между ПК и подом</td>
+</tr>
+<tr>
+<td><strong>tmux</strong></td>
+<td>«Окно», которое живёт на поде, даже если ssh оборвался. <strong>Ctrl+B, затем D</strong> — выйти, <code>tmux attach -t work</code> — вернуться</td>
+</tr>
+<tr>
+<td><strong>LoRA</strong></td>
+<td>Файл-дополнение к модели, который «помнит» твоё лицо</td>
+</tr>
+<tr>
+<td><strong>Триггер</strong></td>
+<td>Редкое слово (<code>sofiaL1</code>), которое в промпте означает «ты»</td>
+</tr>
+<tr>
+<td><strong>Подпись (.txt)</strong></td>
+<td>Текст к каждому фото: что на нём, кроме лица</td>
+</tr>
+<tr>
+<td><strong>Эпоха</strong></td>
+<td>Один проход обучения по всем фото. Всего 40, каждые 5 сохраняется версия LoRA</td>
+</tr>
+<tr>
+<td><strong>Превью</strong></td>
+<td>Тестовые картинки, которые рисует каждая версия LoRA, чтобы выбрать лучшую</td>
+</tr>
+<tr>
+<td><strong>Референс (ref.png)</strong></td>
+<td>Картинка «ты в нужном образе» в полный рост. Animate берёт с неё внешность</td>
+</tr>
+<tr>
+<td><strong>Задание (job)</strong></td>
+<td>Папка одного ролика: <code>test01</code>, <code>test02</code>…</td>
+</tr>
+<tr>
+<td><strong>Очередь (queue.txt)</strong></td>
+<td>Список заданий, которые под сделает подряд</td>
+</tr>
+<tr>
+<td><strong>ComfyUI</strong></td>
+<td>Программа, в которой на поде выполняется генерация видео. Скрипт управляет ей сам</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="3-один-раз-подготовка-компьютера-и-runpod">3. Один раз: подготовка компьютера и RunPod</h2>
+<h3 id="31-папки-на-компьютере">3.1. Папки на компьютере</h3>
+<p><span class="badge pc">ПК</span></p>
+<pre><code class="language-bash">mkdir -p ~/wan/{photos/me_v1,clips,ws/jobs/video,loras,previews,results}
+git clone https://github.com/Kaame1/Wan2.2-lora.git ~/workspace/github/Wan2.2-lora   # if not cloned yet
+git -C ~/workspace/github/Wan2.2-lora pull                                           # update scripts
+</code></pre>
+<h3 id="32-ssh-ключ-для-runpod">3.2. SSH-ключ для RunPod</h3>
+<p><span class="badge pc">ПК</span> создать ключ (Enter, Enter — без пароля):</p>
+<pre><code class="language-bash">ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_runpod -C runpod
+cat ~/.ssh/id_ed25519_runpod.pub          # copy this whole line
+</code></pre>
+<p>RunPod → <strong>Settings</strong> → <strong>SSH Public Keys</strong> → вставить строку → <strong>Save</strong>. Каждый новый под получит ключ сам.</p>
+<p><span class="badge pc">ПК</span> добавить в <code>~/.ssh/config</code> блок (выше блока <code>Host *</code>):</p>
+<pre><code># RunPod: HostName and Port change with every new pod
+Host pod
+    HostName 0.0.0.0
+    Port 22
+    User root
+    IdentityFile ~/.ssh/id_ed25519_runpod
+    IdentitiesOnly yes
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+</code></pre>
+<p><code>IdentitiesOnly yes</code> обязательна: без неё ssh сначала перебирает все твои ключи, и сервер обрывает соединение.</p>
+<h3 id="33-деньги">3.3. Деньги</h3>
+<p>Пополни баланс RunPod. Ориентиры по ценам — в разделе 10.</p>
+<hr />
+<h2 id="4-где-что-лежит">4. Где что лежит</h2>
+<h3 id="41-на-твоём-компьютере">4.1. На твоём компьютере</h3>
+<pre><code>~/workspace/github/Wan2.2-lora/      ← scripts (this repository), update: git pull
+~/.ssh/
+├── id_ed25519_runpod                ← secret key, never send it anywhere
+├── id_ed25519_runpod.pub            ← public key, added to RunPod
+└── config                           ← &quot;Host pod&quot;: update HostName/Port for every pod
+~/wan/
+├── photos/me_v1/                    ← your photos for a LoRA (+ .txt captions after the 1st session)
+├── clips/                           ← source videos as you downloaded them
+├── ws/jobs/video/test01/            ← prepared video job (made at home with --prep)
+│   ├── clip.mp4                     ← copy of the source, stays on the PC
+│   ├── video.mp4                    ← the cut piece: 16 fps, ~832×480, no sound   → pod
+│   ├── audio.m4a                    ← its sound                                   → pod
+│   ├── frame0.jpg, pick.html        ← first frame + page to click the person      → pod
+│   └── job.env                      ← size, fps, frames (written by --prep)       → pod
+├── queue.txt                        ← one line = one video to make                → pod
+├── loras/
+│   ├── me_v1/                       ← YOUR LoRA: me_v1.safetensors + info.json    → pod
+│   └── me_v1_e40/                   ← another epoch of the same training (optional)
+├── previews/me_v1/                  ← training previews, to choose an epoch
+└── results/test01/                  ← out.mp4, compare.mp4, check_*.png, ref.png
+</code></pre>
+<p>В <code>~/wan/loras/</code> должны быть <strong>только твои</strong> LoRA. Служебные (lightx2v, relight) <code>setup.sh</code> скачивает на под сам, их скачивать не нужно.</p>
+<h3 id="42-на-поде">4.2. На поде</h3>
+<pre><code>/workspace/
+├── Wan2.2-lora/                     ← scripts (git clone)
+├── queue.txt                        ← your queue (rsync from the PC)
+├── models/                          ← ~102 GB, downloaded by setup.sh
+│   ├── diffusion_models/
+│   │   ├── wan2.2_t2v_high_noise_14B_fp16.safetensors   ← Wan T2V (training, reference pictures)
+│   │   ├── wan2.2_t2v_low_noise_14B_fp16.safetensors
+│   │   └── wan2.2_animate_14B_int8_convrot.safetensors  ← Wan Animate (replacing a person)
+│   ├── text_encoders/               ← umT5: .pth for training, fp8 for ComfyUI
+│   ├── vae/  clip_vision/           ← helpers
+│   ├── detection/                   ← YOLO + ViTPose (find the person, pose, face)
+│   ├── sam2/                        ← SAM2 (person mask by your click)
+│   └── loras/
+│       ├── lightx2v_*.safetensors, wan2.2_*_relight_*.safetensors   ← service LoRAs
+│       ├── me_v1/me_v1.safetensors + info.json                      ← your LoRA (after --pick)
+│       └── me_v1_e40/...                                            ← extra version (--as)
+├── jobs/
+│   ├── train/me_v1/                 ← one training job
+│   │   ├── images/                  ← photos + .txt captions
+│   │   ├── caption_prompt.txt       ← (optional) your instruction for auto captions
+│   │   ├── preview_prompts.txt      ← (optional) your preview prompts
+│   │   ├── job.env  train.env       ← trigger / training settings (written by the script)
+│   │   ├── dataset.toml, .preview_prompts.txt, cache/   ← generated, do not edit
+│   │   ├── output/
+│   │   │   ├── me_v1-000005.safetensors … me_v1-000035.safetensors  ← LoRA after epoch 5…35
+│   │   │   ├── me_v1.safetensors    ← LoRA after the last epoch (40)
+│   │   │   ├── me_v1-0000NN-state/  ← resume point if the pod stops mid-training
+│   │   │   └── sample/              ← previews: me_v1_e000025_02_….png
+│   │   └── logs/
+│   ├── video/test01/                ← one video job
+│   │   ├── video.mp4 audio.m4a frame0.jpg pick.html job.env   ← from --prep
+│   │   ├── refs/ref_01.png …        ← reference candidates (--refs)
+│   │   ├── ref.png, ref_padded.png  ← the reference used (padded to the clip size)
+│   │   ├── check_mask.png           ← frame 0: who is replaced (black area)
+│   │   ├── check_pose.png, check_face.png
+│   │   ├── out.mp4                  ← RESULT with the original sound (latest run)
+│   │   ├── out_&lt;date&gt;_seed42.mp4    ← every run is kept
+│   │   ├── compare.mp4              ← original | result side by side
+│   │   └── logs/
+│   └── .comfy-output/               ← ComfyUI temp files (moved out automatically)
+├── ComfyUI/, musubi-tuner/, venvs/, .python/, .local/   ← installed software
+├── logs/                            ← setup-*.log, comfyui-server.log, queue logs
+└── .state/                          ← locks (no two GPU jobs at once), setup marker
+</code></pre>
+<h3 id="43-в-репозитории">4.3. В репозитории</h3>
+<pre><code>Wan2.2-lora/
+├── bin/
+│   ├── setup.sh         ← install everything on a pod (~10 min, re-run safe)
+│   ├── train_lora.sh    ← photos → captions → training → previews → --pick
+│   ├── make_video.sh    ← --prep, references, person replacement, queue
+│   ├── comfy.py         ← builds the ComfyUI workflows (prompts, models, sampler settings)
+│   ├── comfyui.sh       ← start ComfyUI by hand (UI on port 8188)
+│   └── lib.sh           ← shared paths and helpers
+├── config/
+│   ├── versions.sh      ← pinned versions (torch, ComfyUI, musubi, node packs, captioner)
+│   └── models.tsv       ← list of models setup.sh downloads
+├── docs/
+│   ├── manual.md / manual.html   ← this guide
+│   ├── step-by-step.md           ← short version
+│   └── pipeline.html             ← diagram
+└── tools/build_manual.py         ← rebuilds manual.html from manual.md
+</code></pre>
+<hr />
+<h2 id="5-сессия-на-поде-запуск">5. Сессия на поде: запуск</h2>
+<p>Каждая сессия начинается одинаково.</p>
+<pre class="mermaid">flowchart TD
+  A[&quot;RunPod → Pods → Deploy&lt;br/&gt;A40 · CUDA 12.8+ · диск 200 ГБ&quot;] --&gt; B[&quot;Connect → SSH over exposed TCP&lt;br/&gt;IP и порт → ~/.ssh/config&quot;]
+  B --&gt; C[&quot;ssh pod&quot;]
+  C --&gt; D[&quot;git clone → tmux new -s work → setup.sh&lt;br/&gt;~10 мин&quot;]
+  D --&gt; E{&quot;Что делаем?&quot;}
+  E --&gt;|&quot;новая LoRA&quot;| F[&quot;Сценарий А&lt;br/&gt;(раздел 6)&quot;]
+  E --&gt;|&quot;ролики&quot;| G[&quot;Сценарий Б&lt;br/&gt;(раздел 7)&quot;]
+  F --&gt; H[&quot;Скачать LoRA и результаты к себе&quot;]
+  G --&gt; H
+  H --&gt; I[&quot;Terminate&quot;]
+</pre>
+<h3 id="51-создать-под">5.1. Создать под</h3>
+<p>RunPod → <strong>Pods</strong> → <strong>Deploy</strong>:</p>
+<ol>
+<li><strong>GPU</strong>: <strong>A40</strong>, <strong>RTX A6000</strong> или <strong>L40S</strong> (48 ГБ). Регион любой, где карта есть.</li>
+<li>Фильтр <strong>CUDA Versions</strong>: отметь <strong>12.8 и новее</strong>.</li>
+<li>Шаблон: <strong>Runpod PyTorch</strong> (Ubuntu 22.04 или 24.04).</li>
+<li><strong>Edit Template</strong>:
+   - диск под <code>/workspace</code> — <strong>200 ГБ</strong>: поле Volume Disk, как в первый раз, а если его нет — Container Disk;
+   - Expose TCP Ports: <strong>22</strong>, HTTP Ports: <strong>8188</strong>;
+   - по желанию переменная <code>HF_TOKEN</code>.</li>
+<li>Тариф <strong>On-Demand</strong>. Spot дешевле, но его могут прервать посреди работы.</li>
+<li><strong>Deploy</strong>.</li>
+</ol>
+<h3 id="52-подключиться">5.2. Подключиться</h3>
+<ol>
+<li>Открой под → <strong>Connect</strong> → строка <strong>SSH over exposed TCP</strong> (или Direct TCP ports): <code>IP:PORT → :22</code>.</li>
+<li><span class="badge pc">ПК</span> в <code>~/.ssh/config</code>, блок <code>Host pod</code>, поменяй <code>HostName</code> на IP и <code>Port</code> на порт.</li>
+<li><span class="badge pc">ПК</span> проверь:
+   <code>bash
+   ssh pod
+   nvidia-smi              # should show A40 / A6000 / L40S</code></li>
+</ol>
+<h3 id="53-установка">5.3. Установка</h3>
+<p><span class="badge pod">ПОД</span> команды <strong>по одной</strong>. Не вставляй их пачкой, иначе <code>setup.sh</code> запустится дважды:</p>
+<pre><code class="language-bash">git clone https://github.com/Kaame1/Wan2.2-lora.git /workspace/Wan2.2-lora
+tmux new -s work
+bash /workspace/Wan2.2-lora/bin/setup.sh
+</code></pre>
+<p>Через ~10 минут появится <code>done in …</code>. Строку <code>… is on the pod's own disk</code> можно не бояться: это просто напоминание скачать результаты до Terminate.</p>
+<p>Если хочешь проверить, что всё работает: <code>bash /workspace/Wan2.2-lora/bin/setup.sh --verify</code>. Должно быть <code>CUDA: True</code> и <code>ok: ComfyUI + node packs import</code>.</p>
+<hr />
+<h2 id="6-сценарий-а-сделать-lora">6. Сценарий А: сделать LoRA</h2>
+<pre class="mermaid">flowchart TD
+  ph[&quot;Фото&lt;br/&gt;images/&quot;] --&gt; cap[&quot;Подписи&lt;br/&gt;Qwen2.5-VL&quot;]
+  cap --&gt; chk[&quot;Ты проверяешь .txt&quot;]
+  chk --&gt; cache[&quot;Кэш&lt;br/&gt;VAE + umT5&quot;]
+  cache --&gt; tr[&quot;Обучение musubi&lt;br/&gt;high + low noise · 40 эпох&quot;]
+  tr --&gt; ck[&quot;Каждые 5 эпох:&lt;br/&gt;версия LoRA + 3 превью&quot;]
+  ck --&gt; pick[&quot;Ты выбираешь эпоху&lt;br/&gt;#45;#45;pick N&quot;]
+  pick --&gt; pub[(&quot;models/loras/me_v1/&lt;br/&gt;me_v1.safetensors + info.json&quot;)]
+  pub --&gt; home[(&quot;~/wan/loras/me_v1&quot;)]
+</pre>
+<h3 id="61-фото-дома">6.1. Фото (дома)</h3>
+<p>Положи <strong>20–40</strong> фото в <code>~/wan/photos/me_v1/</code>:</p>
+<ul>
+<li class="task">на каждом <strong>только ты</strong>;</li>
+<li class="task">разные ракурсы (анфас, вполоборота, профиль), свет, фон, одежда;</li>
+<li class="task">5–7 фото <strong>в полный рост</strong>, остальные — крупный и средний план;</li>
+<li class="task">лицо в фокусе, без тёмных очков, масок и сильных фильтров;</li>
+<li class="task">у скриншотов из соцсетей <strong>обрежь интерфейс</strong>: иконки, ник, подписи, полосу прогресса. Иначе LoRA их запомнит;</li>
+<li class="task"><code>.heic</code> с iPhone переведи в <code>.jpg</code>.</li>
+</ul>
+<h3 id="62-отправить-фото-и-сделать-подписи">6.2. Отправить фото и сделать подписи</h3>
+<p><span class="badge pc">ПК</span></p>
+<pre><code class="language-bash">rsync -avP --mkpath ~/wan/photos/me_v1/ pod:/workspace/jobs/train/me_v1/images/
+</code></pre>
+<p><span class="badge pod">ПОД</span> (в tmux)</p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/train_lora.sh --name me_v1 --trigger sofiaL1 --caption-only
+rm -rf ~/.cache/captioner          # frees 17 GB: the captioning model is not needed any more
+</code></pre>
+<ul>
+<li><code>--name me_v1</code> — имя LoRA и папки обучения. Для новой LoRA придумай новое: <code>me_v2</code>, <code>me_summer</code>…</li>
+<li><code>--trigger sofiaL1</code> — слово-триггер. Пишется один раз, потом скрипт помнит его сам (<code>job.env</code>).</li>
+</ul>
+<h3 id="63-проверить-подписи">6.3. Проверить подписи</h3>
+<p><span class="badge pc">ПК</span></p>
+<pre><code class="language-bash">rsync -avP pod:'/workspace/jobs/train/me_v1/images/*.txt' ~/wan/photos/me_v1/
+</code></pre>
+<p>Открой несколько <code>.txt</code>. Хорошая подпись выглядит так:</p>
+<pre><code>sofiaL1, the person with short dark hair stands in a sunny park, smiling, wearing a white t-shirt and jeans, trees in the background, medium shot, natural daylight.
+</code></pre>
+<p>Правила:</p>
+<ul>
+<li>триггер стоит <strong>первым</strong>;</li>
+<li>описаны <strong>одежда, причёска, поза, фон, свет, план</strong>. Всё, что описано, LoRA считает «сменным»;</li>
+<li><strong>не описаны черты лица</strong> (глаза, нос, форма лица, возраст). Всё не описанное LoRA привяжет к триггеру, то есть к тебе;</li>
+<li><strong>причёска описана обязательно</strong>, иначе её будет трудно поменять (например, на светлые волосы Наруто).</li>
+</ul>
+<p>Исправил что-то — отправь обратно:</p>
+<pre><code class="language-bash">rsync -avP ~/wan/photos/me_v1/*.txt pod:/workspace/jobs/train/me_v1/images/
+</code></pre>
+<p>После первой сессии подписи остаются у тебя в <code>~/wan/photos/me_v1/</code>. В следующий раз отправляй их вместе с фото, и шаг подписей пропустится сам.</p>
+<h3 id="64-обучение">6.4. Обучение</h3>
+<p><span class="badge pod">ПОД</span> (в tmux)</p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/train_lora.sh --name me_v1
+</code></pre>
+<p>Что происходит:</p>
+<ol>
+<li>Кэш: ~1 минута.</li>
+<li>Загрузка двух моделей по 28 ГБ и 3 стартовых превью (картинки <strong>до</strong> обучения): ~5 минут.</li>
+<li>Строка прогресса: <code>steps: 12%| 175/1400 [18:20&lt;2:08:00, 6.28s/it, avr_loss=0.05]</code>. На A40 один шаг занимает ~6.3 с; 35 фото × 40 эпох = 1400 шагов ≈ <strong>2 ч 25 мин</strong> плюс ~23 минуты превью.</li>
+</ol>
+<p>Можно выйти из tmux (<strong>Ctrl+B, D</strong>) и закрыть ноутбук. Вернуться: <code>ssh pod</code>, затем <code>tmux attach -t work</code>. За нагрузкой следи в RunPod → под → <strong>Telemetry</strong>: GPU Utilization ~100%, VRAM ~36 из 45 ГБ — это норма.</p>
+<p>Если обучение прервалось, а под жив (например, процесс упал или ты нажал Ctrl+C), та же команда продолжит с последней сохранённой эпохи. Если удалить под, пропадёт и незаконченное обучение.</p>
+<h3 id="65-выбрать-эпоху-по-превью">6.5. Выбрать эпоху по превью</h3>
+<p><span class="badge pc">ПК</span> (можно скачивать по ходу обучения, rsync докачивает только новое)</p>
+<pre><code class="language-bash">rsync -avP pod:/workspace/jobs/train/me_v1/output/sample/ ~/wan/previews/me_v1/
+</code></pre>
+<p>Как читать имена файлов:</p>
+<pre><code>me_v1_000000_00_….png    ← before training (for comparison)
+me_v1_e000025_02_….png   ← epoch 25 (this number goes to --pick), prompt 02
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Промпт</th>
+<th>Что на картинке</th>
+<th>Что проверяет</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>00</code></td>
+<td>портрет крупным планом</td>
+<td>похож ли ты</td>
+</tr>
+<tr>
+<td><code>01</code></td>
+<td>кожаная куртка, ночной город</td>
+<td>слушается ли одежды и фона</td>
+</tr>
+<tr>
+<td><code>02</code></td>
+<td>ниндзя, светлые торчащие волосы</td>
+<td>меняется ли причёска</td>
+</tr>
+</tbody>
+</table></div>
+<p>Бери <strong>самую раннюю</strong> эпоху, где на <code>00</code> уже явно ты, а на <code>02</code> волосы и костюм меняются. Обычно это 20–35. Превью рисует одна модель (low noise), поэтому они «сыроваты» — смотри на похожесть лица.</p>
+<h3 id="66-опубликовать-и-забрать">6.6. Опубликовать и забрать</h3>
+<p><span class="badge pod">ПОД</span></p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/train_lora.sh --name me_v1 --pick 30
+# optional: keep another epoch as its own LoRA
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name me_v1 --pick 40 --as me_v1_e40
+</code></pre>
+<p><span class="badge pc">ПК</span> (только твои папки, без слеша на конце):</p>
+<pre><code class="language-bash">rsync -avP pod:/workspace/models/loras/me_v1 ~/wan/loras/
+rsync -avP pod:/workspace/models/loras/me_v1_e40 ~/wan/loras/
+</code></pre>
+<p><code>--pick</code> кладёт выбранную версию в <code>models/loras/ИМЯ/ИМЯ.safetensors</code> вместе с <code>info.json</code> (триггер, эпоха, настройки). <code>make_video.sh</code> берёт LoRA именно оттуда. Выбор можно менять сколько угодно, пока под жив.</p>
+<hr />
+<h2 id="7-сценарий-б-ролики-с-готовой-lora">7. Сценарий Б: ролики с готовой LoRA</h2>
+<pre class="mermaid">flowchart TD
+  clip[&quot;clip.mp4&quot;] --&gt; prep[&quot;#45;#45;prep (дома)&lt;br/&gt;16 к/с · ~832×480 · звук отдельно&quot;]
+  prep --&gt; pick[&quot;pick.html&lt;br/&gt;клик → #45;#45;point&quot;]
+  pick --&gt; q[&quot;queue.txt&quot;]
+  q --&gt; ref[&quot;Референс&lt;br/&gt;LoRA + #45;#45;ref-prompt → ref.png&quot;]
+  q --&gt; sam[&quot;SAM2 по точке&lt;br/&gt;маска человека&quot;]
+  sam --&gt; pose[&quot;ViTPose&lt;br/&gt;поза + лицо&quot;]
+  ref --&gt; anim[&quot;Wan 2.2 Animate&lt;br/&gt;замена&quot;]
+  sam --&gt; anim
+  pose --&gt; anim
+  anim --&gt; enc[&quot;ffmpeg + звук оригинала&quot;]
+  enc --&gt; out[(&quot;out.mp4 · compare.mp4&quot;)]
+</pre>
+<h3 id="71-подготовить-ролик-дома-бесплатно">7.1. Подготовить ролик (дома, бесплатно)</h3>
+<p><span class="badge pc">ПК</span> каждый ролик — в свою папку задания, под именем <code>clip.*</code>:</p>
+<pre><code class="language-bash">mkdir -p ~/wan/ws/jobs/video/test01
+cp ~/wan/clips/my_video.mp4 ~/wan/ws/jobs/video/test01/clip.mp4
+cd ~/workspace/github/Wan2.2-lora
+WORKSPACE=~/wan/ws bash bin/make_video.sh test01 --prep --lora me_v1 --start 10 --max-seconds 5
+</code></pre>
+<ul>
+<li><code>--start 10 --max-seconds 5</code> — взять кусок 10–15 с. 5 секунд = 81 кадр = <strong>один проход</strong> генерации, это быстрее всего.</li>
+<li><code>--lora me_v1</code> — подставит имя LoRA в команду на странице выбора.</li>
+<li><code>--hq</code> — подготовить в ~720p вместо ~480p. Выйдет в 2–3 раза дольше.</li>
+</ul>
+<p>Какой ролик подойдёт:</p>
+<ul>
+<li>кусок <strong>без монтажных склеек</strong> (одна сцена);</li>
+<li>нужный человек <strong>виден на первом кадре</strong> (на <code>--start</code>);</li>
+<li>лучше всего — живые люди. Аниме под реалистичную LoRA выглядит чужеродно, и поза определяется хуже;</li>
+<li>лучше, если человек целиком в кадре и не закрыт другими.</li>
+</ul>
+<p>Посмотреть вырезанный кусок: <code>xdg-open ~/wan/ws/jobs/video/test01/video.mp4</code>.</p>
+<h3 id="72-выбрать-человека">7.2. Выбрать человека</h3>
+<p><span class="badge pc">ПК</span> <code>xdg-open ~/wan/ws/jobs/video/test01/pick.html</code></p>
+<ul>
+<li><strong>клик</strong> в середину тела того, кого заменить на тебя (зелёная точка). Можно 2–4 точки на нём же: голова, грудь, ноги;</li>
+<li><strong>Shift + клик</strong> — на соседа, если люди стоят вплотную (красная точка);</li>
+<li><strong>«Скопировать команду»</strong> и вставь её <strong>отдельной строкой</strong> в <code>~/wan/queue.txt</code>.</li>
+</ul>
+<p>При кликах файлы не создаются: страница только собирает команду.</p>
+<h3 id="73-очередь-wanqueuetxt">7.3. Очередь: <code>~/wan/queue.txt</code></h3>
+<p>Одна строка — один ролик. Можно дописывать параметры:</p>
+<pre><code>bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 202,254 --point 214,652 --lora me_v1 --ref-prompt &quot;orange and black ninja jumpsuit, metal forehead protector, spiky blond hair&quot;
+bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 202,254 --point 214,652 --lora me_v1 --seed 7
+test02 --point 300,180 --not 520,200 --lora me_v1_e40
+</code></pre>
+<p>Начало строки <code>bash …/make_video.sh</code> можно оставить или убрать. Строки с <code>#</code> пропускаются.</p>
+<h3 id="74-отправить-и-запустить">7.4. Отправить и запустить</h3>
+<p><span class="badge pc">ПК</span></p>
+<pre><code class="language-bash">rsync -avP --mkpath ~/wan/loras/ pod:/workspace/models/loras/
+rsync -avP --mkpath --exclude='clip.*' ~/wan/ws/jobs/video/ pod:/workspace/jobs/video/
+rsync -avP ~/wan/queue.txt pod:/workspace/queue.txt
+</code></pre>
+<p>LoRA отправлять не нужно, если ты в этой же сессии её и обучил.</p>
+<p><span class="badge pod">ПОД</span> (в tmux)</p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/make_video.sh --queue /workspace/queue.txt
+</code></pre>
+<p>Первый ролик идёт дольше: запускается ComfyUI и грузятся модели. Следующие делаются быстрее, модели уже в памяти.</p>
+<h3 id="75-забрать-результаты">7.5. Забрать результаты</h3>
+<p><span class="badge pc">ПК</span></p>
+<pre><code class="language-bash">rsync -avPm --include='*/' --include='out*.mp4' --include='compare.mp4' --include='check_*.png' --include='ref.png' \
+  --exclude='*' pod:/workspace/jobs/video/ ~/wan/results/
+xdg-open ~/wan/results/test01/compare.mp4
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Файл</th>
+<th>Что смотреть</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>out.mp4</code></td>
+<td>результат со звуком оригинала</td>
+</tr>
+<tr>
+<td><code>compare.mp4</code></td>
+<td>оригинал и результат рядом</td>
+</tr>
+<tr>
+<td><code>check_mask.png</code></td>
+<td>первый кадр: <strong>кого заменили</strong> (чёрная область)</td>
+</tr>
+<tr>
+<td><code>check_pose.png</code></td>
+<td>найденная поза: скелет должен лежать на человеке</td>
+</tr>
+<tr>
+<td><code>check_face.png</code></td>
+<td>найденное лицо</td>
+</tr>
+<tr>
+<td><code>ref.png</code></td>
+<td>каким ты получился на референсе</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="76-не-получилось-что-менять">7.6. Не получилось — что менять</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Что не так</th>
+<th>Что сделать</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Заменили не того / не целиком</td>
+<td>Точка в центр тела, ещё 1–3 точки на нём, <code>--not</code> на соседа</td>
+</tr>
+<tr>
+<td>Не похоже на тебя</td>
+<td>Новый референс: <code>--ref-prompt "..."</code>. Или выбрать из нескольких: <code>--refs --count 4</code>, потом <code>--ref refs/ref_03.png</code>. Или своё фото в полный рост: <code>rsync -avP photo.jpg pod:/workspace/</code> и <code>--ref /workspace/photo.jpg</code></td>
+</tr>
+<tr>
+<td>Хочется другой вариант</td>
+<td><code>--seed 7</code> (любое число)</td>
+</tr>
+<tr>
+<td>Свет персонажа не совпадает со сценой</td>
+<td><code>--relight 1.0</code> (по умолчанию), попробуй <code>0.5</code></td>
+</tr>
+<tr>
+<td>Лицо «плывёт»</td>
+<td>Эксперимент: <code>--identity 0.4</code> — твоя LoRA поверх модели Animate</td>
+</tr>
+<tr>
+<td>Нужно лучше качество</td>
+<td><code>--prep --hq</code> (720p) и новый выбор точки: координаты меняются</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>ref.png</code> переиспользуется, пока ты не укажешь новый <code>--ref-prompt</code>.</p>
+<hr />
+<h2 id="8-где-менять-промпты">8. Где менять промпты</h2>
+<pre class="mermaid">flowchart LR
+  subgraph TRAIN[&quot;Обучение LoRA&quot;]
+    capp[&quot;caption_prompt.txt&lt;br/&gt;инструкция для подписей&quot;] --&gt; txt[&quot;.txt подписи к фото&quot;]
+    trig[&quot;#45;#45;trigger sofiaL1&quot;] --&gt; txt
+    txt --&gt; lora[(&quot;LoRA&quot;)]
+    prev[&quot;preview_prompts.txt&quot;] --&gt; pv[&quot;превью эпох&quot;]
+  end
+  subgraph VIDEO[&quot;Видео&quot;]
+    rp[&quot;#45;#45;ref-prompt&lt;br/&gt;во что одеть&quot;] --&gt; refimg[&quot;ref.png&quot;]
+    pr[&quot;#45;#45;prompt&lt;br/&gt;сцена и движение&quot;] --&gt; anim[&quot;Wan Animate&quot;]
+    neg[&quot;WAN_NEGATIVE&lt;br/&gt;bin/comfy.py&quot;] --&gt; anim
+    refimg --&gt; anim
+  end
+  lora --&gt; refimg
+</pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Что</th>
+<th>Где менять</th>
+<th>На что влияет</th>
+<th>По умолчанию</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Подписи к фото</strong></td>
+<td>файлы <code>.txt</code> рядом с фото (<code>~/wan/photos/me_v1/</code>, на поде <code>jobs/train/me_v1/images/</code>)</td>
+<td><strong>главное для качества LoRA</strong></td>
+<td>пишет Qwen2.5-VL</td>
+</tr>
+<tr>
+<td><strong>Инструкция для автоподписей</strong></td>
+<td>файл <code>jobs/train/ИМЯ/caption_prompt.txt</code> на поде, создать перед <code>--caption-only</code></td>
+<td>только фото <strong>без</strong> <code>.txt</code></td>
+<td>в <code>bin/train_lora.sh</code>, переменная <code>CAPTION_PROMPT</code></td>
+</tr>
+<tr>
+<td><strong>Триггер</strong></td>
+<td><code>--trigger</code> при первом запуске, хранится в <code>jobs/train/ИМЯ/job.env</code> и в <code>info.json</code> LoRA</td>
+<td>обучение; сам подставляется в промпты референса</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Промпты превью</strong></td>
+<td>файл <code>jobs/train/ИМЯ/preview_prompts.txt</code> на поде, до запуска обучения</td>
+<td>только тестовые картинки</td>
+<td>портрет / куртка в городе / ниндзя (<code>bin/train_lora.sh</code>, <code>write_preview_prompts</code>)</td>
+</tr>
+<tr>
+<td><strong>Образ на видео</strong></td>
+<td><code>--ref-prompt "..."</code> в строке очереди или команде</td>
+<td>одежда, причёска, вид на <code>ref.png</code> → на видео</td>
+<td><code>DEFAULT_REF_PROMPT</code> в <code>bin/make_video.sh</code>: в полный рост, серый фон</td>
+</tr>
+<tr>
+<td><strong>Промпт сцены</strong></td>
+<td><code>--prompt "..."</code></td>
+<td>слабо: Animate берёт движение из ролика</td>
+<td><code>the person moves naturally, realistic video, natural lighting</code> (<code>bin/comfy.py</code>)</td>
+</tr>
+<tr>
+<td><strong>Негативный промпт</strong></td>
+<td><code>WAN_NEGATIVE</code> в <code>bin/comfy.py</code></td>
+<td>чего избегать (стандартный от Wan, на китайском)</td>
+<td>менять обычно не нужно</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="81-примеры">8.1. Примеры</h3>
+<p><strong>Свой промпт для подписей</strong> — <code>jobs/train/me_v1/caption_prompt.txt</code>:</p>
+<pre><code>Describe this photo in one or two plain English sentences. Mention clothing, hairstyle and hair color, pose, background, lighting and framing. Do not describe the face. Refer to the subject as 'the person'.
+</code></pre>
+<p><strong>Свои превью</strong> — <code>jobs/train/me_v1/preview_prompts.txt</code>. Одна строка — одна картинка, <code>{trigger}</code> заменится на триггер:</p>
+<pre><code>{trigger}, close-up portrait, looking at the camera, soft light --w 640 --h 832 --f 1 --d 42 --s 20
+{trigger} as a ninja, orange jumpsuit, spiky blond hair, cinematic --w 832 --h 640 --f 1 --d 44 --s 20
+{trigger}, full body, black suit, standing on a beach at sunset --w 640 --h 960 --f 1 --d 45 --s 20
+</code></pre>
+<p>Опции: <code>--w</code>/<code>--h</code> — размер (кратно 16), <code>--f 1</code> — картинка, а не видео, <code>--d</code> — сид, <code>--s</code> — шаги. Ещё есть <code>--fs</code> (flow shift), <code>--l</code> (CFG) и <code>--n</code> (негативный промпт).</p>
+<p><strong>Образ на видео</strong> (<code>--ref-prompt</code> пишут по-английски, триггер добавится сам):</p>
+<pre><code>--ref-prompt &quot;orange and black ninja jumpsuit, metal forehead protector, spiky blond hair&quot;
+--ref-prompt &quot;black leather jacket, white t-shirt, blue jeans, sneakers&quot;
+--ref-prompt &quot;elegant black suit and tie, slicked back hair&quot;
+</code></pre>
+<hr />
+<h2 id="9-все-параметры">9. Все параметры</h2>
+<h3 id="91-train_lorash">9.1. <code>train_lora.sh</code></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Параметр</th>
+<th>По умолчанию</th>
+<th>Что это</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--name ИМЯ</code></td>
+<td>—</td>
+<td>имя LoRA и папки обучения</td>
+</tr>
+<tr>
+<td><code>--trigger СЛОВО</code></td>
+<td>—</td>
+<td>слово-триггер (один раз)</td>
+</tr>
+<tr>
+<td><code>--caption-only</code></td>
+<td></td>
+<td>только подписи, без обучения</td>
+</tr>
+<tr>
+<td><code>--pick N</code></td>
+<td></td>
+<td>опубликовать эпоху N</td>
+</tr>
+<tr>
+<td><code>--pick N --as ДРУГОЕ</code></td>
+<td></td>
+<td>опубликовать эпоху N под другим именем</td>
+</tr>
+<tr>
+<td><code>--clean</code></td>
+<td></td>
+<td>удалить кэш, точки возобновления и невыбранные эпохи</td>
+</tr>
+<tr>
+<td><code>--queue ФАЙЛ</code></td>
+<td></td>
+<td>несколько обучений подряд, строки <code>ИМЯ ТРИГГЕР</code></td>
+</tr>
+<tr>
+<td><code>--epochs</code> / <code>--save-every</code></td>
+<td>40 / 5</td>
+<td>эпохи / как часто сохранять версию и превью</td>
+</tr>
+<tr>
+<td><code>--lr</code></td>
+<td>2e-4</td>
+<td>скорость обучения</td>
+</tr>
+<tr>
+<td><code>--dim</code> / <code>--alpha</code></td>
+<td>32 / 16</td>
+<td>«размер» LoRA</td>
+</tr>
+<tr>
+<td><code>--resolution</code></td>
+<td>960</td>
+<td>размер фото при обучении</td>
+</tr>
+<tr>
+<td><code>--repeats</code></td>
+<td>1</td>
+<td>повторов каждого фото за эпоху</td>
+</tr>
+<tr>
+<td><code>--shift</code></td>
+<td>3.0</td>
+<td>discrete flow shift</td>
+</tr>
+<tr>
+<td><code>--seed</code></td>
+<td>42</td>
+<td>сид обучения</td>
+</tr>
+<tr>
+<td><code>--mem</code></td>
+<td>auto</td>
+<td><code>gpu</code> (48 ГБ), <code>offload</code>, <code>swap:N</code> (24 ГБ)</td>
+</tr>
+<tr>
+<td><code>--no-previews</code> / <code>--recache</code> / <code>--restart</code> / <code>--dry-run</code></td>
+<td></td>
+<td>без превью / пересчитать кэш / учить заново / только показать команды</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="92-make_videosh">9.2. <code>make_video.sh</code></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Параметр</th>
+<th>По умолчанию</th>
+<th>Что это</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--prep</code></td>
+<td></td>
+<td>подготовить ролик(и): <code>test01 test02 --prep</code></td>
+</tr>
+<tr>
+<td><code>--start</code> / <code>--max-seconds</code></td>
+<td>0 / 10</td>
+<td>откуда и сколько секунд брать</td>
+</tr>
+<tr>
+<td><code>--fps</code></td>
+<td>16</td>
+<td>кадров в секунду (Wan работает на 16)</td>
+</tr>
+<tr>
+<td><code>--hq</code></td>
+<td>480p</td>
+<td>~720p</td>
+</tr>
+<tr>
+<td><code>--clip ФАЙЛ</code></td>
+<td><code>clip.*</code></td>
+<td>взять другой файл ролика</td>
+</tr>
+<tr>
+<td><code>--point X,Y</code></td>
+<td>—</td>
+<td>точка на заменяемом человеке (можно несколько)</td>
+</tr>
+<tr>
+<td><code>--not X,Y</code></td>
+<td>—</td>
+<td>точка «не он» (можно несколько)</td>
+</tr>
+<tr>
+<td><code>--lora ИМЯ</code></td>
+<td>—</td>
+<td>чья LoRA (папка в <code>models/loras/</code>)</td>
+</tr>
+<tr>
+<td><code>--ref ФАЙЛ</code></td>
+<td>—</td>
+<td>своё фото-референс вместо LoRA</td>
+</tr>
+<tr>
+<td><code>--ref-prompt "…"</code></td>
+<td>серый фон, в полный рост</td>
+<td>образ на референсе (новый <code>ref.png</code>)</td>
+</tr>
+<tr>
+<td><code>--refs --count N</code></td>
+<td>4</td>
+<td>только нарисовать N референсов на выбор</td>
+</tr>
+<tr>
+<td><code>--ref-seed</code></td>
+<td>42</td>
+<td>сид референса</td>
+</tr>
+<tr>
+<td><code>--fast</code></td>
+<td></td>
+<td>референсы за 4 шага вместо 20</td>
+</tr>
+<tr>
+<td><code>--prompt "…"</code></td>
+<td>см. раздел 8</td>
+<td>промпт сцены</td>
+</tr>
+<tr>
+<td><code>--seed</code> / <code>--steps</code></td>
+<td>42 / 6</td>
+<td>вариант / шаги генерации</td>
+</tr>
+<tr>
+<td><code>--relight</code></td>
+<td>1.0</td>
+<td>подгонка света под сцену</td>
+</tr>
+<tr>
+<td><code>--identity X</code></td>
+<td>выкл.</td>
+<td>эксперимент: LoRA лица на модели Animate</td>
+</tr>
+<tr>
+<td><code>--keep-frames</code> / <code>--dry-run</code></td>
+<td></td>
+<td>оставить PNG-кадры / только записать граф</td>
+</tr>
+<tr>
+<td><code>--queue ФАЙЛ</code> / <code>--stop</code></td>
+<td></td>
+<td>очередь / остановить фоновый ComfyUI</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="93-setupsh">9.3. <code>setup.sh</code></h3>
+<p><code>--verify</code> — глубокая проверка; <code>--no-models</code> — без моделей; <code>--only ШАГ</code> — один шаг (<code>system</code>, <code>uv</code>, <code>python</code>, <code>musubi</code>, <code>comfyui</code>, <code>models</code>, <code>verify</code>).</p>
+<hr />
+<h2 id="10-время-и-деньги-a40-059ч">10. Время и деньги (A40, ~$0.59/ч)</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Что</th>
+<th>Время</th>
+<th>Деньги</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Установка <code>setup.sh</code></td>
+<td>~10 мин</td>
+<td>~$0.10</td>
+</tr>
+<tr>
+<td>Подписи (35 фото, с загрузкой модели)</td>
+<td>~3–5 мин</td>
+<td>~$0.05</td>
+</tr>
+<tr>
+<td>Обучение LoRA (35 фото, 40 эпох)</td>
+<td>~2 ч 50 мин (измерено)</td>
+<td>~$1.70</td>
+</tr>
+<tr>
+<td>Первый ролик 5 с в сессии</td>
+<td>~8–10 мин (оценка)</td>
+<td>~$0.10</td>
+</tr>
+<tr>
+<td>Каждый следующий ролик 5 с</td>
+<td>~4–5 мин (оценка)</td>
+<td>~$0.05</td>
+</tr>
+<tr>
+<td>Ролик 5 с в 720p (<code>--hq</code>)</td>
+<td>~12–15 мин (оценка)</td>
+<td>~$0.15</td>
+</tr>
+</tbody>
+</table></div>
+<p>Время роликов пока оценочное: после первых настоящих генераций его стоит уточнить.</p>
+<hr />
+<h2 id="11-перед-terminate">11. Перед Terminate</h2>
+<ul>
+<li class="task">LoRA у тебя: <code>ls ~/wan/loras/me_v1/</code> → <code>me_v1.safetensors</code>, <code>info.json</code></li>
+<li class="task">Результаты у тебя: <code>ls ~/wan/results/*/out.mp4</code></li>
+<li class="task">После обучения: подписи <code>.txt</code> в <code>~/wan/photos/me_v1/</code>, превью в <code>~/wan/previews/me_v1/</code></li>
+</ul>
+<p>Потом RunPod → под → <strong>Terminate</strong>.</p>
+<hr />
+<h2 id="12-частые-проблемы">12. Частые проблемы</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Сообщение / симптом</th>
+<th>Причина и решение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ssh pod</code> спрашивает пароль</td>
+<td>Проверь <code>IdentitiesOnly yes</code> в <code>~/.ssh/config</code>. Ключ добавлен в RunPod <strong>до</strong> создания пода? Если нет, добавь его на поде в <code>~/.ssh/authorized_keys</code> (строка начинается с <code>ssh-ed25519</code>, первая буква важна) и выполни <code>service ssh start</code></td>
+</tr>
+<tr>
+<td><code>Too many authentication failures</code></td>
+<td>Нет <code>IdentitiesOnly yes</code></td>
+</tr>
+<tr>
+<td><code>… is already running in another terminal</code></td>
+<td>Задача уже идёт: <code>tmux attach -t work</code>. Две GPU-задачи сразу не запускаются специально</td>
+</tr>
+<tr>
+<td><code>size mismatch … got 0</code> при установке</td>
+<td>Запускались два <code>setup.sh</code> сразу. Запусти один ещё раз: скачанное не перекачивается</td>
+</tr>
+<tr>
+<td><code>DiT weights are in fp16, mixed precision must be fp16</code></td>
+<td>Старые скрипты: <code>git -C /workspace/Wan2.2-lora pull</code></td>
+</tr>
+<tr>
+<td><code>no GPU visible</code></td>
+<td>Под без GPU или не той: нужна A40 / A6000 / L40S</td>
+</tr>
+<tr>
+<td><code>not enough space</code></td>
+<td>Диск меньше 200 ГБ, или осталась модель подписей: <code>rm -rf ~/.cache/captioner</code></td>
+</tr>
+<tr>
+<td>Скачивание LoRA очень долгое</td>
+<td>Скачивай <strong>только свои</strong> папки (<code>me_v1</code>), а не всю <code>models/loras/</code></td>
+</tr>
+<tr>
+<td>Заменили не того</td>
+<td>См. раздел 7.6</td>
+</tr>
+<tr>
+<td>Скрипт упал</td>
+<td>Лог в <code>jobs/…/logs/</code>, сервер ComfyUI — <code>/workspace/logs/comfyui-server.log</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="13-шпаргалка">13. Шпаргалка</h2>
+<pre><code class="language-bash"># --- every session (POD), one by one ---
+git clone https://github.com/Kaame1/Wan2.2-lora.git /workspace/Wan2.2-lora
+tmux new -s work
+bash /workspace/Wan2.2-lora/bin/setup.sh
+
+# --- LoRA ---
+rsync -avP --mkpath ~/wan/photos/me_v1/ pod:/workspace/jobs/train/me_v1/images/              # PC
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name me_v1 --trigger sofiaL1 --caption-only   # POD
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name me_v1                                     # POD
+rsync -avP pod:/workspace/jobs/train/me_v1/output/sample/ ~/wan/previews/me_v1/                 # PC
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name me_v1 --pick 30                           # POD
+rsync -avP pod:/workspace/models/loras/me_v1 ~/wan/loras/                                       # PC
+
+# --- videos ---
+WORKSPACE=~/wan/ws bash bin/make_video.sh test01 --prep --lora me_v1 --start 10 --max-seconds 5 # PC, in the repo
+rsync -avP --mkpath ~/wan/loras/ pod:/workspace/models/loras/                                   # PC
+rsync -avP --mkpath --exclude='clip.*' ~/wan/ws/jobs/video/ pod:/workspace/jobs/video/          # PC
+rsync -avP ~/wan/queue.txt pod:/workspace/queue.txt                                             # PC
+bash /workspace/Wan2.2-lora/bin/make_video.sh --queue /workspace/queue.txt                      # POD
+rsync -avPm --include='*/' --include='out*.mp4' --include='compare.mp4' --include='check_*.png' --include='ref.png' --exclude='*' pod:/workspace/jobs/video/ ~/wan/results/   # PC
+
+# --- then: Terminate ---
+</code></pre>
+</article></main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  // Theme toggle (remembered per browser, page works without storage too).
+  var root = document.documentElement, btn = document.getElementById("theme");
+  try { var t = localStorage.getItem("manual-theme"); if (t) root.dataset.theme = t; } catch (e) {}
+  function isDark() {
+    return root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  btn.onclick = function () {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("manual-theme", root.dataset.theme); } catch (e) {}
+    location.reload();
+  };
+  // Copy buttons on command blocks.
+  document.querySelectorAll("pre > code").forEach(function (code) {
+    var b = document.createElement("button");
+    b.className = "copy"; b.type = "button"; b.textContent = "Копировать";
+    b.onclick = function () {
+      var text = code.innerText;
+      var done = function () { b.textContent = "Скопировано"; setTimeout(function () { b.textContent = "Копировать"; }, 1500); };
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(done, function () { select(code); });
+      } else { select(code); }
+    };
+    code.parentNode.appendChild(b);
+  });
+  function select(el) { var r = document.createRange(); r.selectNodeContents(el); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+  // Highlight the current section in the table of contents.
+  var links = Array.prototype.slice.call(document.querySelectorAll("nav.toc a"));
+  var heads = links.map(function (a) { return document.getElementById(decodeURIComponent(a.hash.slice(1))); });
+  addEventListener("scroll", function () {
+    var i = heads.length - 1;
+    while (i > 0 && heads[i] && heads[i].getBoundingClientRect().top > 120) i--;
+    links.forEach(function (a, k) { a.classList.toggle("active", k === i); });
+  }, { passive: true });
+  // Diagrams (needs internet for the mermaid script; without it the diagram source stays visible).
+  if (window.mermaid) {
+    mermaid.initialize({ startOnLoad: false, theme: isDark() ? "dark" : "default", securityLevel: "strict",
+                         flowchart: { htmlLabels: true, curve: "basis" } });
+    mermaid.run({ querySelector: "pre.mermaid" });
+  }
+})();
+</script>
+</body>
+</html>
