@@ -14,6 +14,7 @@
 #   bash bin/make_video.sh --stop           stop the background ComfyUI
 #
 # Prep:  --hq (720p, default 480p)  --fps N [16]  --start SEC [0]  --max-seconds N [10]  --clip FILE
+#        --lora NAME (pre-fills the command in pick.html)
 # Video: --not X,Y (exclude a spot, repeatable)  --prompt TEXT  --seed N [42]  --steps N [6]  --relight X [1.0]
 #        --identity X (experimental: person LoRA on Animate too)  --keep-frames  --dry-run
 # Refs:  --ref-prompt TEXT  --ref-seed N [42]  --count N [4]  --fast
@@ -121,7 +122,7 @@ load_job_env() {
 # --prep: normalize the clip and make the point picker
 # ---------------------------------------------------------------------------
 write_pick_html() {
-  local dir="$1" job="$2" img64
+  local dir="$1" job="$2" img64 lora="${LORA:-NAME}"
   img64="$(base64 -w0 "$dir/frame0.jpg")"
   cat > "$dir/pick.html" <<EOF
 <!doctype html>
@@ -142,6 +143,9 @@ write_pick_html() {
 <div class="wrap" id="wrap"><img id="img" alt="frame 0" src="data:image/jpeg;base64,$img64"></div>
 <code id="cmd">Кликни по человеку на кадре.</code>
 <button id="copy">Скопировать команду</button><button id="clear">Сбросить точки</button>
+<p>Команду вставь в терминал пода — или строкой в <b>queue.txt</b>, чтобы потом сделать много роликов подряд
+(<code style="display:inline;padding:2px 6px">make_video.sh --queue queue.txt</code>).
+Вместо <b>NAME</b> впиши имя своей LoRA (или задай его заранее: <i>--prep --lora имя</i>).</p>
 <script>
   const img = document.getElementById("img"), wrap = document.getElementById("wrap"), cmd = document.getElementById("cmd");
   let pts = [];
@@ -156,7 +160,7 @@ write_pick_html() {
     });
     const args = pts.map(p => (p.neg ? "--not " : "--point ") + p.x + "," + p.y).join(" ");
     cmd.textContent = pts.some(p => !p.neg)
-      ? "bash /workspace/Wan2.2-lora/bin/make_video.sh $job " + args + " --lora NAME"
+      ? "bash /workspace/Wan2.2-lora/bin/make_video.sh $job " + args + " --lora $lora"
       : "Кликни по человеку на кадре.";
   }
   img.addEventListener("click", e => {
@@ -331,6 +335,8 @@ run_queue() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]] && continue
     eval "args=($line)"   # the queue file is yours: quotes work as in a shell
+    # Lines may be full commands copied from pick.html: drop "bash .../make_video.sh".
+    if [[ "${args[0]}" == bash && "${args[1]:-}" == *make_video.sh ]]; then args=("${args[@]:2}"); fi
     log "===== queue: ${args[0]} ====="
     if bash "${BASH_SOURCE[0]}" "${args[@]}" </dev/null; then
       ok_jobs+=("${args[0]}")
