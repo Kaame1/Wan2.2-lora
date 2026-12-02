@@ -366,7 +366,7 @@ EOF
     --task t2v-A14B
     --dit "$DIT_LOW" --dit_high_noise "$DIT_HIGH"
     --dataset_config "$TOML"
-    --sdpa --mixed_precision bf16 --fp8_base --fp8_scaled --gradient_checkpointing
+    --sdpa --mixed_precision fp16 --fp8_base --fp8_scaled --gradient_checkpointing   # fp16 DiT files need fp16
     --optimizer_type adamw8bit --learning_rate "$LR"
     --network_module networks.lora_wan --network_dim "$DIM" --network_alpha "$ALPHA"
     --timestep_sampling shift --discrete_flow_shift "$SHIFT"
@@ -385,7 +385,7 @@ EOF
   if [[ -n "$resume" ]]; then args+=(--resume "$resume"); fi
 
   export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-  if ! run "$ACCELERATE" launch --num_cpu_threads_per_process 1 --mixed_precision bf16 \
+  if ! run "$ACCELERATE" launch --num_cpu_threads_per_process 1 --mixed_precision fp16 \
         --num_processes 1 --num_machines 1 --dynamo_backend no "${args[@]}"; then
     die "training failed. Send me the log: $RUN_LOG  (re-running the same command resumes from the last saved epoch)"
   fi
