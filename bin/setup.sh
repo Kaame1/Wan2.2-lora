@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Idempotent setup of the Wan 2.2 LoRA + video pipeline on a RunPod Network Volume.
-# Run it on every new pod: finished steps are detected and skipped (about a minute).
-# The first run installs everything and downloads ~101 GB of models (30-60 min).
+# Idempotent setup of the Wan 2.2 LoRA + video pipeline on a RunPod pod (/workspace).
+# Installs everything and downloads ~102 GB of models (~10 min on a fast pod).
+# Safe to re-run: finished steps are detected and skipped.
 #
 # Usage:
 #   bash bin/setup.sh                  full setup, or a quick re-check on a new pod
@@ -90,7 +90,7 @@ comfy_args() { echo --models-directory "$MODELS_DIR" --disable-auto-launch; }
 step_preflight() {
   [[ "$(uname -m)" == "x86_64" ]] || die "only x86_64 pods are supported"
   if ! mountpoint -q "$WS"; then
-    warn "$WS is not a separate mount. Is the Network Volume attached? Data here is lost on Terminate."
+    log "$WS is on the pod's own disk: it is deleted on Terminate, download LoRAs and results first"
   fi
   if command -v nvidia-smi >/dev/null 2>&1; then
     log "GPU: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader 2>/dev/null | head -1)"

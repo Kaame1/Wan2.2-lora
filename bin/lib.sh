@@ -8,7 +8,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO_DIR/config/versions.sh"
 MODELS_MANIFEST="$REPO_DIR/config/models.tsv"
 
-# --- Layout on the Network Volume -------------------------------------------
+# --- Layout under /workspace (pod disk or Network Volume) --------------------
 WS="${WORKSPACE:-/workspace}"
 MODELS_DIR="$WS/models"
 VENVS_DIR="$WS/venvs"
@@ -25,7 +25,7 @@ COMFY_OUT="$WS/jobs/.comfy-output"   # ComfyUI output dir; bin/comfy.py moves re
 # Container-disk cache (wiped on Terminate, never eats volume space).
 LOCAL_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
 
-# --- uv: the binary and the managed Python live on the volume ----------------
+# --- uv: the binary and the managed Python live under /workspace -------------
 export UV_INSTALL_DIR="$WS/.local/bin"
 export UV_PYTHON_INSTALL_DIR="$WS/.python"
 export UV_PYTHON_PREFERENCE=only-managed

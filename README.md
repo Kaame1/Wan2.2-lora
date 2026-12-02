@@ -1,11 +1,11 @@
 # Wan2.2-lora
 
-LoRA своего лица для **Wan 2.2 14B** и вставка себя в короткие ролики через **Wan 2.2 Animate**. Всё работает на RunPod: модели и окружение лежат на Network Volume, GPU арендуется только на время работы.
+LoRA своего лица для **Wan 2.2 14B** и вставка себя в короткие ролики через **Wan 2.2 Animate**. Всё работает на **одноразовом поде RunPod**: под создаётся на одну сессию, `setup.sh` ставит всё за ~10 минут, а всё ценное (фото, подготовленные ролики, LoRA, результаты) хранится у тебя на компьютере. Network Volume не нужен — можно брать A40 в любом регионе, где она свободна.
 
 | Скрипт | Что делает | Статус |
 |---|---|---|
-| `bin/setup.sh` | Ставит всё на volume один раз; на новом поде проверяет и пропускает готовое | ✅ готов |
-| `bin/comfyui.sh` | Запускает ComfyUI на порту 8188 с моделями с volume | ✅ готов |
+| `bin/setup.sh` | Ставит всё на под (~10 мин); повторный запуск пропускает готовое | ✅ готов |
+| `bin/comfyui.sh` | Запускает ComfyUI на порту 8188 с моделями из `/workspace/models` | ✅ готов |
 | `bin/train_lora.sh` | Фото → LoRA (подписи, кэш, обучение, превью по эпохам) | ✅ готов |
 | `bin/make_video.sh` | Ролик 5 с + LoRA → ты вместо выбранного человека, со звуком оригинала | ✅ готов |
 | `bin/comfy.py` | Собирает графы ComfyUI в коде и запускает их без интерфейса (для `make_video.sh`) | ✅ готов |
@@ -13,40 +13,29 @@ LoRA своего лица для **Wan 2.2 14B** и вставка себя в 
 Схема всего процесса: [`docs/pipeline.html`](docs/pipeline.html) (скачать и открыть в браузере).
 **Пошаговая инструкция** — что где лежит, что куда копировать и какие команды запускать: [`docs/step-by-step.md`](docs/step-by-step.md).
 
-## Первый запуск
+## Сессия на поде (каждый раз одинаково)
 
-**1. Под.** Storage → твой volume → **Configure Pod with volume**:
-- GPU: самая дешёвая доступная в дата-центре volume. Для установки GPU не нужна, но с ней скрипт заодно проверит CUDA.
-- Шаблон: **RunPod PyTorch**.
-- Container Disk: **40 ГБ**. Там временный кэш пакетов, потом и модель для подписей к фото.
-- Expose TCP Ports: **22** (SSH и rsync), HTTP Ports: **8188** (ComfyUI).
-- Переменная `HF_TOKEN` — по желанию: модели публичные, токен только поднимает лимиты.
+**1. Под.** Pods → Deploy:
+- GPU **A40 / RTX A6000 / L40S** (48 ГБ), любой регион; фильтр **CUDA Versions 12.8+**.
+- Шаблон **Runpod PyTorch** (Ubuntu 22.04 или 24.04).
+- Диск под `/workspace` — **200 ГБ** (установка 118 ГБ + модель для подписей 17 ГБ + работа).
+- Expose TCP **22** (SSH, rsync), HTTP **8188** (ComfyUI). По желанию переменная `HF_TOKEN`.
 
-**2. Скрипты на volume** (в терминале пода):
+**2. Установка** (на поде; команды вводить по одной, не вставлять пачкой):
 ```bash
 git clone https://github.com/Kaame1/Wan2.2-lora.git /workspace/Wan2.2-lora
-```
-
-**3. Установка**, внутри `tmux`, чтобы обрыв SSH её не остановил:
-```bash
-tmux new -s setup
+tmux new -s work
 bash /workspace/Wan2.2-lora/bin/setup.sh
 ```
-Первый раз занимает 20–60 минут, почти всё время уходит на скачивание ~101 ГБ моделей. Если что-то оборвалось, просто запусти ещё раз: скачанное не качается заново.
+~10 минут: два venv с torch и ~102 ГБ моделей (~1 ГБ/с с Hugging Face). Оборвалось — запусти ещё раз, готовое пропускается. Второй `setup.sh` одновременно не запустится.
 
-**4.** Готово → **Terminate** пода. Volume со всем содержимым остаётся.
-
-## На каждом новом поде
-```bash
-git -C /workspace/Wan2.2-lora pull          # fresh scripts
-bash /workspace/Wan2.2-lora/bin/setup.sh    # ~1 min: only apt packages for the new container
-```
+**3. Работа** — обучение и/или ролики (ниже). **4. Скачать результаты к себе → Terminate.** После Terminate на поде не остаётся ничего.
 
 ## Обучение LoRA
 
-Под: **A40 / RTX A6000 / L40S** (48 ГБ) с этим volume. Сначала `setup.sh` (на новом поде), потом:
+Под: **A40 / RTX A6000 / L40S** (48 ГБ), после `setup.sh`:
 
-**1. Фото на volume** (с твоего компьютера). 20–30 фото, разные ракурсы, свет, фон и одежда, на фото только ты. Подписи `.txt` с тем же именем по желанию: каких нет, скрипт напишет сам.
+**1. Фото на под** (с твоего компьютера). 20–30 фото, разные ракурсы, свет, фон и одежда, на фото только ты. Подписи `.txt` с тем же именем по желанию: каких нет, скрипт напишет сам.
 ```bash
 rsync -avP photos/ pod:/workspace/jobs/train/NAME/images/
 ```
@@ -57,7 +46,7 @@ bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --trigger WORD --capti
 rsync -avP pod:/workspace/jobs/train/NAME/images/*.txt ./photos/     # check and fix at home
 rsync -avP ./photos/*.txt pod:/workspace/jobs/train/NAME/images/
 ```
-Подписи пишет Qwen2.5-VL: описывает одежду, причёску, позу, фон и свет, но не черты лица. Скрипт ставит триггер-слово первым. Модель для подписей (16.6 ГБ) скачивается на Container Disk, не на volume.
+Подписи пишет Qwen2.5-VL: описывает одежду, причёску, позу, фон и свет, но не черты лица. Скрипт ставит триггер-слово первым. Модель для подписей (16.6 ГБ) скачивается в `~/.cache`; после подписей её можно удалить: `rm -rf ~/.cache/captioner`.
 
 **3. Обучение** (в `tmux`):
 ```bash
@@ -73,7 +62,7 @@ bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --trigger WORD
 rsync -avP pod:/workspace/jobs/train/NAME/output/sample/ ./previews/NAME/
 bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --pick 25
 rsync -avP pod:/workspace/models/loras/NAME/ ./loras/NAME/              # backup at home
-bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --clean       # free volume space
+bash /workspace/Wan2.2-lora/bin/train_lora.sh --name NAME --clean       # free disk space
 ```
 LoRA публикуется в `/workspace/models/loras/NAME/NAME.safetensors` вместе с `info.json` (триггер, эпоха, настройки). В ComfyUI её ставят на **обе** ветки, high и low, сила 0.8–1.0.
 
@@ -94,21 +83,19 @@ LoRA публикуется в `/workspace/models/loras/NAME/NAME.safetensors` �
 
 ## Ролик с тобой
 
-Под с 48 ГБ, как для обучения. ComfyUI запускается сам в фоне при первой задаче и остаётся работать: следующие ролики не ждут загрузки моделей. Остановить: `make_video.sh --stop`.
+Под с 48 ГБ, как для обучения. Подготовку роликов (шаг 1–2) делай **дома**, она бесплатная. ComfyUI запускается сам в фоне при первой задаче и остаётся работать: следующие ролики не ждут загрузки моделей. Остановить: `make_video.sh --stop`.
 
-**1. Ролик на volume.** Любой формат (mp4, mov, mkv…), имя файла `clip.*`:
+**1. Подготовка дома** (нужен только ffmpeg; ролик любого формата кладётся в папку задачи как `clip.*`):
 ```bash
-rsync -avP my_clip.mp4 pod:/workspace/jobs/video/test01/clip.mp4
+mkdir -p ~/wan/ws/jobs/video/test01 && cp my_clip.mp4 ~/wan/ws/jobs/video/test01/clip.mp4
+cd ~/workspace/github/Wan2.2-lora
+WORKSPACE=~/wan/ws bash bin/make_video.sh test01 --prep --lora NAME     # --start 12 --max-seconds 5 to cut a part
 ```
 
-**2. Подготовка** (можно сразу несколько: `test01 test02 --prep`):
-```bash
-bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --prep            # --start 12 --max-seconds 5 to cut a part
-rsync -avP pod:/workspace/jobs/video/test01/pick.html ./
-```
+**2. Выбор человека** — открыть `~/wan/ws/jobs/video/test01/pick.html` в браузере.
 Скрипт приводит ролик к 16 кадрам/с и размеру ~832×480 (с `--hq` — ~1280×720) с сохранением пропорций, отдельно сохраняет звук. Открой `pick.html` в браузере: **клик** по человеку, которого заменить (зелёная точка), **Shift+клик** по соседу, если люди стоят близко (красная). Страница сама соберёт команду.
 
-**3. Замена:**
+**3. Замена** (на поде; перед этим отправить подготовленные задания и LoRA, см. `docs/step-by-step.md`):
 ```bash
 # reference picture made from your LoRA (outfit via --ref-prompt)
 bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --lora NAME --ref-prompt "black leather jacket, jeans"
@@ -175,9 +162,9 @@ test02 --point 300,180 --not 520,200 --lora me_v1
 | Animate relight LoRA, LightX2V I2V LoRA, CLIP vision H | 3.4 ГБ | для Animate |
 | YOLOv10m, ViTPose-L, SAM 2.1 | 1.6 ГБ | поиск человека, поза, маска |
 
-Итого на volume 150 ГБ занято около 118 ГБ, остаётся ~30 ГБ на работу.
+Итого около 118 ГБ, поэтому диск пода — 200 ГБ.
 
-## Структура volume
+## Структура `/workspace` на поде
 ```
 /workspace/
 ├── Wan2.2-lora/      # this repo: bin/, config/
