@@ -205,7 +205,7 @@ step_facefusion() {
   git_sync "$FACE_FUSION_DIR" "$FACE_FUSION_REPO" "$FACE_FUSION_REF"
   ensure_venv "$FACE_FUSION_VENV"
   local stamp="$FACE_FUSION_VENV/.pipeline-stamp"
-  local want="facefusion=$FACE_FUSION_REF ort=$ONNXRUNTIME_GPU_VERSION"
+  local want="facefusion=$FACE_FUSION_REF ort=$ONNXRUNTIME_GPU_VERSION cuda-libs=1"
   if stamp_ok "$stamp" "$want"; then
     ok "FaceFusion ${FACE_FUSION_REF}"
   else
@@ -215,6 +215,11 @@ step_facefusion() {
     uv pip uninstall --quiet --python "$FACE_FUSION_VENV/bin/python" onnxruntime onnxruntime-gpu onnxruntime-openvino \
       >/dev/null 2>&1 || true
     uv pip install --quiet --python "$FACE_FUSION_VENV/bin/python" "onnxruntime-gpu==$ONNXRUNTIME_GPU_VERSION"
+    # onnxruntime-gpu does not bundle CUDA/cuDNN; the PyTorch image may not expose them on
+    # LD_LIBRARY_PATH, so install the matching CUDA 12 / cuDNN 9 wheels into the venv.
+    log "FaceFusion: installing CUDA 12 / cuDNN 9 libraries"
+    uv pip install --quiet --python "$FACE_FUSION_VENV/bin/python" \
+      nvidia-cublas-cu12 nvidia-cudnn-cu12 nvidia-cufft-cu12 nvidia-curand-cu12 nvidia-cuda-runtime-cu12
     PIP_RAN=1
     echo "$want" > "$stamp"
     ok "FaceFusion installed"
@@ -307,7 +312,11 @@ PY
     && ok "musubi-tuner imports" || warn "musubi-tuner import failed"
 
   log "verify: onnxruntime CUDA (FaceFusion)"
-  "$FACE_FUSION_VENV/bin/python" - <<'PY' || warn "onnxruntime CUDA provider missing (FaceFusion would run on CPU)"
+  local nv_libs
+  nv_libs="$(find "$FACE_FUSION_VENV" -type d -path '*/site-packages/nvidia/*/lib' 2>/dev/null | paste -sd: -)"
+  if [[ -d /usr/local/cuda/lib64 ]]; then nv_libs="/usr/local/cuda/lib64${nv_libs:+:$nv_libs}"; fi
+  LD_LIBRARY_PATH="$nv_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$FACE_FUSION_VENV/bin/python" - <<'PY' \
+    || warn "onnxruntime CUDA provider missing (FaceFusion would run on CPU)"
 import onnxruntime as ort
 providers = ort.get_available_providers()
 print("  providers:", ", ".join(providers))

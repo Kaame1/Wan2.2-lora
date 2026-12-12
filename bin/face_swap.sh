@@ -29,7 +29,12 @@ val() { [[ $# -ge 2 && "$2" != --* ]] || die "$1 needs a value"; printf '%s' "$2
 
 while (($#)); do
   case "$1" in
-    --source)      SOURCES+=("$(val "$@")"); shift ;;
+    --source)
+      shift
+      src_n=0
+      while (($#)) && [[ "$1" != --* ]]; do SOURCES+=("$1"); src_n=$((src_n + 1)); shift; done
+      ((src_n)) || die "--source needs at least one image"
+      continue ;;
     --target)      TARGET="$(val "$@")"; shift ;;
     --start)       START="$(val "$@")"; shift ;;
     --max-seconds) MAX_SECONDS="$(val "$@")"; shift ;;
@@ -65,6 +70,17 @@ elif ((HQ)); then
   MODEL="${MODEL:-hyperswap_1a_256}"; BOOST="${BOOST:-512x512}"; ENHANCER="${ENHANCER:-gpen_bfr_512}"
 else
   MODEL="${MODEL:-hyperswap_1a_256}"; BOOST="${BOOST:-256x256}"; ENHANCER="${ENHANCER:-gfpgan_1.4}"
+fi
+
+# onnxruntime-gpu needs CUDA/cuDNN shared libs. Prefer the ones installed into the venv
+# (nvidia-*-cu12 wheels), then the system CUDA toolkit.
+NV_LIB_DIRS=()
+for d in "$FACE_FUSION_VENV"/lib/python*/site-packages/nvidia/*/lib; do
+  if [[ -d "$d" ]]; then NV_LIB_DIRS+=("$d"); fi
+done
+if [[ -d /usr/local/cuda/lib64 ]]; then NV_LIB_DIRS+=(/usr/local/cuda/lib64); fi
+if ((${#NV_LIB_DIRS[@]})); then
+  export LD_LIBRARY_PATH="$(IFS=:; echo "${NV_LIB_DIRS[*]}")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 
 ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
