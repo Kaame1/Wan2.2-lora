@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Cut short clips out of one video: one clip per start time, each N seconds long (default 5).
+# Cut a piece of N seconds (default 5) at every start time and merge the pieces,
+# in the given order, into one video.
 #
 # Usage:
-#   ./cropvideo.sh VIDEO TIME [TIME ...] [-d SEC] [-o DIR] [--copy]
+#   ./cropvideo.sh VIDEO TIME [TIME ...] [-d SEC] [-o DIR] [--separate] [--copy]
 #
 # TIME formats:
 #   3.45      3 min 45 s        (seconds always two digits: 3.05, not 3.5)
@@ -11,27 +12,29 @@
 #   3:45 and 1:02:03 work too.
 #
 # Options:
-#   -d, --duration SEC   clip length in seconds (default 5, fractions allowed: 2.5)
+#   -d, --duration SEC   length of each piece in seconds (default 5, fractions allowed: 2.5)
 #   -o, --out DIR        output folder (default: the folder of the source video)
-#   --copy               no re-encoding: fast and lossless, but a clip starts at the
+#   --separate           do not merge: one clip per time, NAME_cropped_03m45s.mp4, ...
+#   --copy               no re-encoding: fast and lossless, but a piece starts at the
 #                        keyframe before TIME, so it can begin a few seconds early
 #   -h, --help           show this help
 #
 # Example:
 #   ./cropvideo.sh ~/video.mp4 3.45 5.34 6.32 8.12 12.34
-#   -> ~/video_cropped_03m45s.mp4, ~/video_cropped_05m34s.mp4, ... (5 s each)
+#   -> ~/video_cropped.mp4 (five 5 s pieces one after another, 25 s)
 set -euo pipefail
 
-usage() { sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 die() { echo "error: $*" >&2; exit 1; }
 
-DURATION=5 OUT_DIR="" COPY=0 VIDEO="" TIMES=()
+DURATION=5 OUT_DIR="" COPY=0 SEPARATE=0 VIDEO="" TIMES=()
 
 while (($#)); do
   case "$1" in
     -d|--duration) [[ $# -ge 2 ]] || die "$1 needs a value"; DURATION="$2"; shift ;;
     -o|--out)      [[ $# -ge 2 ]] || die "$1 needs a value"; OUT_DIR="$2"; shift ;;
     --copy)        COPY=1 ;;
+    --separate)    SEPARATE=1 ;;
     -h|--help)     usage; exit 0 ;;
     -*)            die "unknown option: $1 (see --help)" ;;
     *)             if [[ -z "$VIDEO" ]]; then VIDEO="$1"; else TIMES+=("$1"); fi ;;
@@ -88,29 +91,68 @@ if ((COPY)) && [[ "$base" == *.* ]]; then ext="${base##*.}"; fi
 OUT_DIR="${OUT_DIR:-$(dirname "$VIDEO")}"
 mkdir -p "$OUT_DIR"
 
-if ((COPY)); then
-  CODEC=(-c copy -avoid_negative_ts make_zero)
-else
-  CODEC=(-c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart)
-fi
+COPY_CODEC=(-c copy -avoid_negative_ts make_zero)
+ENCODE=(-c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart)
+FFMPEG=(ffmpeg -nostdin -hide_banner -loglevel error -y)
 
-done_count=0
+# Drop times past the end of the video; keep the rest in order.
+SEGS=() SEG_TIMES=()
 for i in "${!STARTS[@]}"; do
   s="${STARTS[$i]}"
-  out="$OUT_DIR/${name}_cropped_$(label "$s").$ext"
-
   if awk -v s="$s" -v len="$VIDEO_LEN" 'BEGIN { exit !(s >= len) }'; then
     echo "skip ${TIMES[$i]}: the video is only $(printf '%.0f' "$VIDEO_LEN") s long" >&2
     continue
   fi
   if awk -v s="$s" -v d="$DURATION" -v len="$VIDEO_LEN" 'BEGIN { exit !(s + d > len) }'; then
-    echo "note ${TIMES[$i]}: the video ends early, this clip will be shorter" >&2
+    echo "note ${TIMES[$i]}: the video ends early, this piece will be shorter" >&2
   fi
-
-  echo "${TIMES[$i]} -> $out"
-  ffmpeg -nostdin -hide_banner -loglevel error -y \
-    -ss "$s" -i "$VIDEO" -t "$DURATION" -map 0:v:0 -map '0:a?' "${CODEC[@]}" "$out"
-  done_count=$((done_count + 1))
+  SEGS+=("$s") SEG_TIMES+=("${TIMES[$i]}")
 done
+((${#SEGS[@]})) || die "nothing to cut: every time is past the end of the video"
 
-echo "done: $done_count clip(s) in $OUT_DIR"
+if ((SEPARATE)); then
+  for i in "${!SEGS[@]}"; do
+    s="${SEGS[$i]}"
+    out="$OUT_DIR/${name}_cropped_$(label "$s").$ext"
+    echo "${SEG_TIMES[$i]} -> $out"
+    if ((COPY)); then codec=("${COPY_CODEC[@]}"); else codec=("${ENCODE[@]}"); fi
+    "${FFMPEG[@]}" -ss "$s" -i "$VIDEO" -t "$DURATION" -map 0:v:0 -map '0:a?' "${codec[@]}" "$out"
+  done
+  echo "done: ${#SEGS[@]} clip(s) in $OUT_DIR"
+  exit 0
+fi
+
+out="$OUT_DIR/${name}_cropped.$ext"
+echo "merging ${#SEGS[@]} piece(s) of ${DURATION} s: ${SEG_TIMES[*]}"
+
+if ((COPY)); then
+  # Cut each piece without re-encoding, then join them with the concat demuxer.
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  for i in "${!SEGS[@]}"; do
+    piece="$tmp/$(printf '%03d' "$i").$ext"
+    "${FFMPEG[@]}" -ss "${SEGS[$i]}" -i "$VIDEO" -t "$DURATION" -map 0:v:0 -map '0:a?' "${COPY_CODEC[@]}" "$piece"
+    printf "file '%s'\n" "$piece" >>"$tmp/list.txt"
+  done
+  "${FFMPEG[@]}" -f concat -safe 0 -i "$tmp/list.txt" -c copy "$out"
+else
+  # One pass: open the video once per piece (fast seek) and join them with the
+  # concat filter, so the cuts are frame-accurate and the sound has no gaps.
+  has_audio="$(ffprobe -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 "$VIDEO")"
+  inputs=() links=""
+  for i in "${!SEGS[@]}"; do
+    inputs+=(-ss "${SEGS[$i]}" -t "$DURATION" -i "$VIDEO")
+    links+="[$i:v:0]"
+    [[ -z "$has_audio" ]] || links+="[$i:a:0]"
+  done
+  if [[ -n "$has_audio" ]]; then
+    graph="${links}concat=n=${#SEGS[@]}:v=1:a=1[v][a]"
+    maps=(-map '[v]' -map '[a]')
+  else
+    graph="${links}concat=n=${#SEGS[@]}:v=1:a=0[v]"
+    maps=(-map '[v]')
+  fi
+  "${FFMPEG[@]}" "${inputs[@]}" -filter_complex "$graph" "${maps[@]}" "${ENCODE[@]}" "$out"
+fi
+
+echo "done: $out"
