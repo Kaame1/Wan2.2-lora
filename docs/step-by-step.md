@@ -142,6 +142,7 @@ rsync -avPm --include='*/' --include='out*.mp4' --include='compare.mp4' --includ
 ## Только лицо (без замены тела)
 
 Не Animate, а FaceFusion: тело/одежда/фон из видео, меняется только лицо, повороты головы сохраняются.
+На поде достаточно `bash bin/setup.sh --face-only` (~3 ГБ, ~5 мин) — полный setup с Wan/ComfyUI не нужен.
 ```bash
 # [ПК] clip.mp4 + source.jpg (фото лица) в папку задания
 rsync -avP --mkpath ~/wan/ws/jobs/video/test01/ pod:/workspace/jobs/video/test01/

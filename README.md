@@ -192,9 +192,12 @@ bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --ref /work
 | Флаг | Что делает |
 |---|---|
 | *(без флагов)* | Полная установка или быстрая проверка |
+| `--face-only` | **Этап 1:** только FaceFusion (~3 ГБ), без Wan/ComfyUI/SDXL. Для «поменять только лицо» |
 | `--no-models` | Только софт, без скачивания моделей |
 | `--verify` | Глубокая проверка: CUDA в обоих venv, загрузка всех нод ComfyUI |
 | `--only STEP` | Один шаг: `system`, `uv`, `python`, `musubi`, `comfyui`, `facefusion`, `models`, `verify` |
+
+**Два этапа.** Для «поменять только лицо» хватает `setup.sh --face-only`: ставится только FaceFusion (~3 ГБ, ~5 мин). Для Animate и inpaint нужен полный `setup.sh` (~125 ГБ).
 
 Логи каждого запуска: `/workspace/logs/setup-*.log`.
 

@@ -7,6 +7,7 @@
 #   bash bin/setup.sh                  full setup, or a quick re-check on a new pod
 #   bash bin/setup.sh --no-models      software only, skip model downloads
 #   bash bin/setup.sh --verify         also run deep checks (CUDA, ComfyUI node imports)
+#   bash bin/setup.sh --face-only      stage 1: FaceFusion only (~3 GB), no Wan/ComfyUI/SDXL
 #   bash bin/setup.sh --only STEP      one step: system|uv|python|musubi|comfyui|facefusion|models|verify
 #
 # Env: WORKSPACE (default /workspace), HF_TOKEN (optional, raises download limits).
@@ -18,10 +19,12 @@ usage() { sed -n '6,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 ONLY=""
 DO_MODELS=1
 DO_VERIFY=0
+FACE_ONLY=0
 while (($#)); do
   case "$1" in
     --no-models) DO_MODELS=0 ;;
     --verify)    DO_VERIFY=1 ;;
+    --face-only) FACE_ONLY=1 ;;
     --only)      ONLY="${2:-}"; shift ;;
     -h|--help)   usage; exit 0 ;;
     *)           usage; die "unknown option: $1" ;;
@@ -295,21 +298,23 @@ step_models() {
 
 step_verify() {
   local v
-  log "verify: torch + CUDA"
-  for v in "$MUSUBI_VENV" "$COMFY_VENV"; do
-    if [[ ! -x "$v/bin/python" ]]; then
-      warn "missing venv $v"
-      continue
-    fi
-    "$v/bin/python" - "$(basename "$v")" <<'PY' || warn "torch check failed in $v"
+  if ((FACE_ONLY == 0)); then
+    log "verify: torch + CUDA"
+    for v in "$MUSUBI_VENV" "$COMFY_VENV"; do
+      if [[ ! -x "$v/bin/python" ]]; then
+        warn "missing venv $v"
+        continue
+      fi
+      "$v/bin/python" - "$(basename "$v")" <<'PY' || warn "torch check failed in $v"
 import sys, torch
 cuda = torch.cuda.is_available()
 gpu = torch.cuda.get_device_name(0) if cuda else "no GPU visible"
 print(f"  {sys.argv[1]:8s} torch {torch.__version__}, CUDA: {cuda} ({gpu})")
 PY
-  done
-  "$MUSUBI_VENV/bin/python" -c 'import musubi_tuner, accelerate, transformers' \
-    && ok "musubi-tuner imports" || warn "musubi-tuner import failed"
+    done
+    "$MUSUBI_VENV/bin/python" -c 'import musubi_tuner, accelerate, transformers' \
+      && ok "musubi-tuner imports" || warn "musubi-tuner import failed"
+  fi
 
   log "verify: onnxruntime CUDA (FaceFusion)"
   local nv_libs
@@ -323,25 +328,27 @@ print("  providers:", ", ".join(providers))
 raise SystemExit(0 if "CUDAExecutionProvider" in providers else 1)
 PY
 
-  log "verify: ComfyUI loads its node packs (~1 min)"
-  local out
-  # shellcheck disable=SC2046
-  out="$(cd "$COMFY_DIR" && "$COMFY_VENV/bin/python" main.py --quick-test-for-ci --cpu $(comfy_args) 2>&1)" \
-    || warn "ComfyUI quick test exited with an error"
-  if grep -q 'IMPORT FAILED' <<< "$out"; then
-    grep 'IMPORT FAILED' <<< "$out" | sed 's/^/  /'
-    warn "some ComfyUI node packs failed to import (full log: $LOG_FILE)"
-    printf '%s\n' "$out" >> "$LOG_FILE"
-  else
-    ok "ComfyUI + node packs import"
-  fi
+  if ((FACE_ONLY == 0)); then
+    log "verify: ComfyUI loads its node packs (~1 min)"
+    local out
+    # shellcheck disable=SC2046
+    out="$(cd "$COMFY_DIR" && "$COMFY_VENV/bin/python" main.py --quick-test-for-ci --cpu $(comfy_args) 2>&1)" \
+      || warn "ComfyUI quick test exited with an error"
+    if grep -q 'IMPORT FAILED' <<< "$out"; then
+      grep 'IMPORT FAILED' <<< "$out" | sed 's/^/  /'
+      warn "some ComfyUI node packs failed to import (full log: $LOG_FILE)"
+      printf '%s\n' "$out" >> "$LOG_FILE"
+    else
+      ok "ComfyUI + node packs import"
+    fi
 
-  MISSING=(); MISSING_BYTES=0; TOTAL_BYTES=0
-  for_each_model plan_model
-  if ((${#MISSING[@]})); then
-    warn "missing models: ${MISSING[*]}"
-  else
-    ok "models: all present"
+    MISSING=(); MISSING_BYTES=0; TOTAL_BYTES=0
+    for_each_model plan_model
+    if ((${#MISSING[@]})); then
+      warn "missing models: ${MISSING[*]}"
+    else
+      ok "models: all present"
+    fi
   fi
 }
 
@@ -369,10 +376,26 @@ if [[ -n "$ONLY" ]]; then
   exit 0
 fi
 
+if ((FACE_ONLY)); then
+  step_system
+  step_uv
+  step_python
+  step_facefusion
+  step_verify
+  if ((PIP_RAN)); then
+    uv cache clean --quiet || true
+  fi
+  {
+    echo "date=$(date -Is)"
+    echo "facefusion=$FACE_FUSION_REF ort=$ONNXRUNTIME_GPU_VERSION uv=$UV_VERSION"
+  } > "$STATE_DIR/setup.ok"
+  log "done in $((SECONDS / 60))m $((SECONDS % 60))s. FaceFusion ready (stage 1). Log: $LOG_FILE"
+  log "next: bash $REPO_DIR/bin/face_swap.sh JOB --source a.jpg b.jpg c.jpg --hq"
+  exit 0
+fi
+
 FIRST_RUN=1
 [[ -f "$STATE_DIR/setup.ok" ]] && FIRST_RUN=0
-
-step_system
 step_uv
 step_python
 write_constraints
