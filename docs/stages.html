@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wan2.2-lora — 3 сценария</title>
+<style>
+/* Layout: sticky table of contents on the left, one reading column on the right */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --fg: #1a2030; --muted: #5d6879; --line: #d5dbe4;
+  --accent: #1f6feb; --code-bg: #eef1f5; --code-fg: #1a2030;
+  --pc: #0e7c74; --pc-bg: #e3f4f1; --pod: #8a4b08; --pod-bg: #fff1dd;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --mono: "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151b; --surface: #1a1f27; --fg: #e4e8ef; --muted: #9aa4b3; --line: #343c4a;
+    --accent: #6ea8fe; --code-bg: #0f1318; --code-fg: #dfe5ee;
+    --pc: #45c9b6; --pc-bg: #12302c; --pod: #f2a443; --pod-bg: #33240f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151b; --surface: #1a1f27; --fg: #e4e8ef; --muted: #9aa4b3; --line: #343c4a;
+  --accent: #6ea8fe; --code-bg: #0f1318; --code-fg: #dfe5ee;
+  --pc: #45c9b6; --pc-bg: #12302c; --pod: #f2a443; --pod-bg: #33240f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font); }
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); max-width: 1320px; margin: 0 auto; }
+nav.toc { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px 40px 24px;
+  border-right: 1px solid var(--line); font-size: 14px; }
+nav.toc .title { font-weight: 700; font-size: 15px; margin-bottom: 12px; }
+nav.toc ul { list-style: none; margin: 0; padding-left: 12px; }
+nav.toc > div > ul { padding-left: 0; }
+nav.toc li { margin: 4px 0; }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a.active { color: var(--accent); }
+main { padding: 28px max(20px, env(safe-area-inset-right, 0px)) 80px max(20px, env(safe-area-inset-left, 0px)); min-width: 0; }
+article { max-width: 900px; }
+h1 { font-size: 34px; line-height: 1.15; margin: 8px 0 18px; text-wrap: balance; }
+h2 { font-size: 25px; margin: 52px 0 14px; padding-top: 14px; border-top: 1px solid var(--line); text-wrap: balance; }
+h3 { font-size: 19px; margin: 30px 0 10px; }
+a { color: var(--accent); }
+hr { display: none; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: .9em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { position: relative; background: var(--code-bg); color: var(--code-fg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 13.5px/1.55 var(--mono); }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.mermaid { background: var(--surface); text-align: center; font-family: var(--font); }
+.copy { position: absolute; top: 8px; right: 8px; font: 12px var(--font); padding: 3px 10px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; opacity: .85; }
+.copy:hover, .copy:focus-visible { opacity: 1; color: var(--accent); outline: 2px solid var(--accent); }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; background: var(--surface); }
+th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--surface); }
+.badge { display: inline-block; font: 700 12px/1 var(--font); padding: 4px 7px; border-radius: 6px; letter-spacing: .03em;
+  vertical-align: 2px; }
+.badge.pc { color: var(--pc); background: var(--pc-bg); }
+.badge.pod { color: var(--pod); background: var(--pod-bg); }
+li.task { list-style: none; margin-left: -1.2em; }
+li.task::before { content: "☐"; margin-right: .5em; color: var(--muted); }
+.theme { position: fixed; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); font: 13px var(--font);
+  padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  nav.toc { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 20px 16px; }
+  h1 { font-size: 27px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+</head>
+<body>
+<button class="theme" id="theme" type="button">Тема</button>
+<div class="layout">
+<nav class="toc"><div class="title">Содержание</div><div class="toc">
+<ul>
+<li><a href="#0-общее">0. Общее</a><ul>
+<li><a href="#что-понадобится">Что понадобится</a></li>
+<li><a href="#этапы-установки">Этапы установки</a></li>
+<li><a href="#папки-на-компьютере">Папки на компьютере</a></li>
+<li><a href="#под-runpod">Под RunPod</a></li>
+<li><a href="#главное-правило">Главное правило</a></li>
+</ul>
+</li>
+<li><a href="#1-только-лицо-facefusion">1. Только лицо (FaceFusion)</a><ul>
+<li><a href="#как-работает">Как работает</a></li>
+<li><a href="#что-нужно">Что нужно</a></li>
+<li><a href="#установка">Установка</a></li>
+<li><a href="#шаги">Шаги</a></li>
+<li><a href="#что-смотреть">Что смотреть</a></li>
+<li><a href="#полный-ролик">Полный ролик</a></li>
+<li><a href="#несколько-людей-в-кадре">Несколько людей в кадре</a></li>
+<li><a href="#флаги">Флаги</a></li>
+<li><a href="#если-что-то-не-так">Если что-то не так</a></li>
+<li><a href="#время-и-деньги-a40">Время и деньги (A40)</a></li>
+</ul>
+</li>
+<li><a href="#2-раздеть-фото-sdxl-inpaint">2. Раздеть фото (SDXL inpaint)</a><ul>
+<li><a href="#как-работает_1">Как работает</a></li>
+<li><a href="#что-нужно_1">Что нужно</a></li>
+<li><a href="#установка_1">Установка</a></li>
+<li><a href="#шаги_1">Шаги</a></li>
+<li><a href="#что-смотреть_1">Что смотреть</a></li>
+<li><a href="#пропорции-тела">Пропорции тела</a></li>
+<li><a href="#флаги_1">Флаги</a></li>
+<li><a href="#если-что-то-не-так_1">Если что-то не так</a></li>
+<li><a href="#время-и-деньги">Время и деньги</a></li>
+</ul>
+</li>
+<li><a href="#3-раздеть-в-видео-wan-22-animate">3. Раздеть в видео (Wan 2.2 Animate)</a><ul>
+<li><a href="#как-работает_2">Как работает</a></li>
+<li><a href="#что-нужно_2">Что нужно</a></li>
+<li><a href="#установка_2">Установка</a></li>
+<li><a href="#шаги_2">Шаги</a></li>
+<li><a href="#что-смотреть_2">Что смотреть</a></li>
+<li><a href="#длина-и-склейка">Длина и склейка</a></li>
+<li><a href="#флаги_2">Флаги</a></li>
+<li><a href="#если-что-то-не-так_2">Если что-то не так</a></li>
+<li><a href="#время-и-деньги-a40-720p">Время и деньги (A40, 720p)</a></li>
+</ul>
+</li>
+<li><a href="#4-комбинации">4. Комбинации</a></li>
+<li><a href="#5-шпаргалка">5. Шпаргалка</a></li>
+<li><a href="#6-частые-вопросы">6. Частые вопросы</a></li>
+</ul>
+</div>
+</nav>
+<main><article>
+<h1 id="три-сценария-как-это-работает">Три сценария: как это работает</h1>
+<p>Этот файл — подробное руководство по трём задачам репозитория. Для каждой: что нужно,
+как ставить, какие команды, что проверять и сколько это стоит.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Сценарий</th>
+<th>Инструмент</th>
+<th>Видео</th>
+<th>Цена (A40)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Поменять <strong>только лицо</strong> в видео</td>
+<td>FaceFusion</td>
+<td>любая длина</td>
+<td>~$0.1 за 25 с</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Раздеть фото</strong></td>
+<td>SDXL inpaint</td>
+<td>— (фото)</td>
+<td>~$0.05–0.1</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Раздеть в видео</strong></td>
+<td>Wan 2.2 Animate</td>
+<td>5 с → 25 с → до 1–2 мин</td>
+<td>~$1.5–2.5 за 25 с</td>
+</tr>
+</tbody>
+</table></div>
+<pre class="mermaid">flowchart LR
+  subgraph S1[&quot;1. Только лицо&quot;]
+    A1[clip.mp4 + фото лица] --&gt; B1[FaceFusion] --&gt; C1[face_out.mp4]
+  end
+  subgraph S2[&quot;2. Раздеть фото&quot;]
+    A2[фото в полный рост] --&gt; B2[маска кистью] --&gt; C2[SDXL inpaint] --&gt; D2[undressed.png]
+  end
+  subgraph S3[&quot;3. Раздеть в видео&quot;]
+    A3[clip.mp4 + undressed.png] --&gt; B3[Wan Animate] --&gt; C3[out.mp4]
+  end
+</pre>
+<hr />
+<h2 id="0-общее">0. Общее</h2>
+<h3 id="что-понадобится">Что понадобится</h3>
+<ul>
+<li>Аккаунт <strong>RunPod</strong> с оплатой.</li>
+<li>Компьютер с <code>ssh</code>, <code>rsync</code>, <code>ffmpeg</code> (Linux/macOS; на Windows — WSL).</li>
+<li>Фото и ролики девушки, с её согласием.</li>
+<li>SSH-ключ добавлен в RunPod → Settings → SSH Public Keys, в <code>~/.ssh/config</code> есть <code>Host pod</code>.</li>
+</ul>
+<h3 id="этапы-установки">Этапы установки</h3>
+<p>Ставится только то, что нужно для сценария:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Этап</th>
+<th>Команда</th>
+<th>Что ставится</th>
+<th>Размер</th>
+<th>Диск</th>
+<th>GPU</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>face</code></td>
+<td><code>setup.sh --face-only</code></td>
+<td>FaceFusion</td>
+<td>~3 ГБ</td>
+<td>50 ГБ</td>
+<td>24 ГБ</td>
+</tr>
+<tr>
+<td><code>photo</code></td>
+<td><code>setup.sh --undress-only</code></td>
+<td>ComfyUI + SDXL</td>
+<td>~16 ГБ</td>
+<td>50 ГБ</td>
+<td>24 ГБ</td>
+</tr>
+<tr>
+<td><code>video</code></td>
+<td><code>setup.sh --animate-only</code></td>
+<td>ComfyUI + Animate + SDXL</td>
+<td>~37 ГБ</td>
+<td>80 ГБ</td>
+<td>48 ГБ</td>
+</tr>
+<tr>
+<td><code>full</code></td>
+<td><code>setup.sh</code></td>
+<td>всё + обучение LoRA</td>
+<td>~125 ГБ</td>
+<td>200 ГБ</td>
+<td>48 ГБ</td>
+</tr>
+</tbody>
+</table></div>
+<p>Сценарий 3 использует раздетое фото из сценария 2 как референс, поэтому <code>video</code> включает SDXL.</p>
+<h3 id="папки-на-компьютере">Папки на компьютере</h3>
+<pre><code>~/wan/
+├── photos/girl_v1/        фото девушки (лицо и в полный рост)
+├── clips/                 исходные ролики
+├── refs/                  раздетые/сгенерированные референсы
+├── loras/                 готовые LoRA (если обучали)
+├── results/               готовые видео и фото
+└── ws/jobs/video/&lt;job&gt;/   задания: clip.mp4, source.jpg, photo.jpg, mask.png …
+</code></pre>
+<h3 id="под-runpod">Под RunPod</h3>
+<p>Pods → Deploy:</p>
+<ul>
+<li>GPU <strong>A40</strong> (48 ГБ) для сценария 3; для 1–2 хватит 24 ГБ;</li>
+<li>шаблон <strong>RunPod PyTorch</strong>, CUDA 12.8+;</li>
+<li>диск <code>/workspace</code>: 50 ГБ для 1–2, 80–200 ГБ для 3;</li>
+<li>Expose TCP <strong>22</strong> (SSH), HTTP <strong>8188</strong> (ComfyUI).</li>
+</ul>
+<pre><code class="language-bash">ssh pod
+tmux new -s work            # работа переживёт обрыв SSH; Ctrl+B, D — выйти
+git clone https://github.com/Kaame1/Wan2.2-lora.git /workspace/Wan2.2-lora
+</code></pre>
+<h3 id="главное-правило">Главное правило</h3>
+<p>Под одноразовый: создал → <code>setup.sh</code> → поработал → <strong>скачал результаты</strong> → Terminate.
+После Terminate на поде ничего не остаётся.</p>
+<hr />
+<h2 id="1-только-лицо-facefusion">1. Только лицо (FaceFusion)</h2>
+<h3 id="как-работает">Как работает</h3>
+<p>FaceFusion находит лицо в каждом кадре и вставляет лицо с фото-источника. Тело, одежда,
+фон и <strong>повороты головы</strong> (roll/pitch/yaw) остаются из оригинала. Звук сохраняется.
+Меняется только область лица — это не замена человека.</p>
+<h3 id="что-нужно">Что нужно</h3>
+<ul>
+<li>ролик (любое разрешение, камера может двигаться);</li>
+<li><strong>1–3 фото лица</strong>: анфас, резко, хороший свет, без очков и волос на лице;</li>
+<li>если людей несколько — знать, какое лицо менять.</li>
+</ul>
+<h3 id="установка">Установка</h3>
+<p><span class="badge pod">ПОД</span></p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/setup.sh --face-only
+bash /workspace/Wan2.2-lora/bin/setup.sh --only verify
+</code></pre>
+<p>В <code>--verify</code> нужна строка <code>providers:</code> с <strong>CUDAExecutionProvider</strong>.</p>
+<h3 id="шаги">Шаги</h3>
+<p><span class="badge pc">ПК</span> разложить файлы:</p>
+<pre><code class="language-bash">mkdir -p ~/wan/ws/jobs/video/p1_test01
+cp ~/wan/clips/test01.mp4 ~/wan/ws/jobs/video/p1_test01/clip.mp4
+cp ~/wan/photos/girl_v1/face1.jpg ~/wan/ws/jobs/video/p1_test01/source1.jpg
+cp ~/wan/photos/girl_v1/face2.jpg ~/wan/ws/jobs/video/p1_test01/source2.jpg
+cp ~/wan/photos/girl_v1/face3.jpg ~/wan/ws/jobs/video/p1_test01/source3.jpg
+</code></pre>
+<p><span class="badge pod">ПОД</span> залить задание и сделать тест 5 секунд:</p>
+<pre><code class="language-bash">rsync -avP --mkpath ~/wan/ws/jobs/video/p1_test01/ pod:/workspace/jobs/video/p1_test01/
+bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
+  --source source1.jpg source2.jpg source3.jpg --hq --max-seconds 5
+</code></pre>
+<p><span class="badge pc">ПК</span> скачать:</p>
+<pre><code class="language-bash">rsync -avP pod:/workspace/jobs/video/p1_test01/face_out.mp4 \
+           pod:/workspace/jobs/video/p1_test01/face_compare.mp4 \
+           pod:/workspace/jobs/video/p1_test01/face_check.png ~/wan/results/p1_test01/
+</code></pre>
+<h3 id="что-смотреть">Что смотреть</h3>
+<ul>
+<li><code>face_check.png</code> — первый кадр результата: <strong>то ли лицо</strong> заменили.</li>
+<li><code>face_compare.mp4</code> — оригинал и результат рядом.</li>
+<li><code>face_in.mp4</code> — это обрезанный вход, лицо там ещё оригинальное. Результат — <code>face_out.mp4</code>.</li>
+</ul>
+<h3 id="полный-ролик">Полный ролик</h3>
+<p>Тест прошёл — убираем ограничение длины:</p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
+  --source source1.jpg source2.jpg source3.jpg --hq
+</code></pre>
+<p>Или конкретный кусок: <code>--start 10 --max-seconds 55</code>.</p>
+<h3 id="несколько-людей-в-кадре">Несколько людей в кадре</h3>
+<p>По умолчанию берётся <strong>самое крупное лицо</strong> на опорном кадре. Если заменило не того:</p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
+  --source source1.jpg --hq --max-seconds 5 --face-position 1
+</code></pre>
+<p><code>0</code> — самое крупное, <code>1</code> — второе, <code>2</code> — третье. Каждый прогон ~2–3 мин, ~$0.02.</p>
+<h3 id="флаги">Флаги</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Флаг</th>
+<th>По умолчанию</th>
+<th>Что это</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--source IMG …</code></td>
+<td><code>source.*</code> в папке</td>
+<td>фото-источник лица (1–3)</td>
+</tr>
+<tr>
+<td><code>--target FILE</code></td>
+<td><code>clip.*</code></td>
+<td>ролик</td>
+</tr>
+<tr>
+<td><code>--hq</code> / <code>--fast</code></td>
+<td>—</td>
+<td>512 boost + <code>gpen_bfr_512</code> / <code>inswapper_128</code> + <code>gfpgan_1.4</code></td>
+</tr>
+<tr>
+<td><code>--face-position N</code></td>
+<td>0</td>
+<td>какое лицо на опорном кадре</td>
+</tr>
+<tr>
+<td><code>--reference-frame N</code></td>
+<td>0</td>
+<td>номер опорного кадра</td>
+</tr>
+<tr>
+<td><code>--selector</code></td>
+<td><code>reference</code></td>
+<td><code>reference</code> (одно лицо), <code>one</code>, <code>many</code> (все)</td>
+</tr>
+<tr>
+<td><code>--start</code> / <code>--max-seconds</code></td>
+<td>0 / 0</td>
+<td>вырезать кусок (0 — весь ролик)</td>
+</tr>
+<tr>
+<td><code>--scale</code></td>
+<td>1.0</td>
+<td>масштаб выхода</td>
+</tr>
+<tr>
+<td><code>--nsfw-check</code></td>
+<td>выкл.</td>
+<td>вернуть NSFW-проверку FaceFusion</td>
+</tr>
+<tr>
+<td><code>--queue FILE</code> / <code>--dry-run</code></td>
+<td></td>
+<td>очередь / только показать команду</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="если-что-то-не-так">Если что-то не так</h3>
+<ul>
+<li><strong>После «analysing» молча выходит с кодом 1.</strong> Это NSFW-детектор FaceFusion (он режет
+  откровенные ролики). В обёртке он <strong>выключен</strong> по умолчанию; включить обратно — <code>--nsfw-check</code>.</li>
+<li><strong>Заменило не того</strong> — <code>--face-position 1</code> или <code>2</code>.</li>
+<li><strong>Лицо мелкое/размытое</strong> — бери ролик 720p+ и фото лица крупнее; на широких планах лицо
+  занимает мало пикселей, сходство падает.</li>
+<li><strong>Нет <code>CUDAExecutionProvider</code></strong> — <code>bash bin/setup.sh --only facefusion</code>, затем <code>--only verify</code>.</li>
+<li><strong>Она вышла из кадра</strong> — на этих участках замены не будет, это нормально.</li>
+</ul>
+<h3 id="время-и-деньги-a40">Время и деньги (A40)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Длина</th>
+<th>Время</th>
+<th>Цена</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5 с</td>
+<td>2–3 мин</td>
+<td>~$0.02</td>
+</tr>
+<tr>
+<td>25 с</td>
+<td>5–10 мин</td>
+<td>~$0.1</td>
+</tr>
+<tr>
+<td>55 с</td>
+<td>10–20 мин</td>
+<td>~$0.1–0.3</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="2-раздеть-фото-sdxl-inpaint">2. Раздеть фото (SDXL inpaint)</h2>
+<h3 id="как-работает_1">Как работает</h3>
+<p>Ты закрашиваешь одежду на фото белой кистью — это маска. SDXL (Juggernaut XL v9)
+перерисовывает <strong>только закрашенную зону</strong> в кожу, а лицо, поза и фон остаются из оригинала.
+Получается раздетое фото, которое потом идёт референсом в сценарий 3.</p>
+<h3 id="что-нужно_1">Что нужно</h3>
+<ul>
+<li>фото в полный рост (одетое), хорошее разрешение;</li>
+<li>аккуратно закрасить одежду (это делаешь ты, дома, бесплатно).</li>
+</ul>
+<h3 id="установка_1">Установка</h3>
+<p><span class="badge pod">ПОД</span></p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/setup.sh --undress-only
+bash /workspace/Wan2.2-lora/bin/setup.sh --only verify
+</code></pre>
+<h3 id="шаги_1">Шаги</h3>
+<p><span class="badge pc">ПК</span> фото в задание и страница с кистью:</p>
+<pre><code class="language-bash">mkdir -p ~/wan/ws/jobs/video/p2_test01
+cp ~/wan/photos/girl_v1/full_body.jpg ~/wan/ws/jobs/video/p2_test01/photo.jpg
+cd ~/workspace/github/Wan2.2-lora
+WORKSPACE=~/wan/ws bash bin/undress.sh p2_test01 --prep
+</code></pre>
+<p>Открой <code>~/wan/ws/jobs/video/p2_test01/mask.html</code> в браузере:</p>
+<ul>
+<li><strong>белым</strong> крась одежду, которую убрать;</li>
+<li><strong>ластиком</strong> (чёрным) поправляй;</li>
+<li>«Скачать mask.png» → положи файл в ту же папку.</li>
+</ul>
+<p><span class="badge pod">ПОД</span> залить и перерисовать:</p>
+<pre><code class="language-bash">rsync -avP --mkpath ~/wan/ws/jobs/video/p2_test01/ pod:/workspace/jobs/video/p2_test01/
+bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --count 4
+</code></pre>
+<p><span class="badge pc">ПК</span> скачать варианты:</p>
+<pre><code class="language-bash">rsync -avP pod:/workspace/jobs/video/p2_test01/undressed.png \
+           pod:/workspace/jobs/video/p2_test01/undress/ ~/wan/results/p2_test01/
+</code></pre>
+<h3 id="что-смотреть_1">Что смотреть</h3>
+<ul>
+<li><code>undressed_01..04.png</code> — 4 варианта, выбери лучший.</li>
+<li><code>undressed.png</code> — копия первого варианта (её и берёт сценарий 3).</li>
+</ul>
+<h3 id="пропорции-тела">Пропорции тела</h3>
+<p>Тело в видео берётся <strong>с референса</strong>, поэтому менять фигуру нужно на этом этапе:</p>
+<ul>
+<li>в промпте: <code>small breasts, slim waist, long legs</code>;</li>
+<li>или закрась/поправь маску и перегенерируй;</li>
+<li>или отредактируй готовый <code>undressed.png</code> в любом редакторе.</li>
+</ul>
+<p>Что на референсе — то и будет в видео.</p>
+<h3 id="флаги_1">Флаги</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Флаг</th>
+<th>По умолчанию</th>
+<th>Что это</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--count</code></td>
+<td>4</td>
+<td>сколько вариантов</td>
+</tr>
+<tr>
+<td><code>--prompt</code></td>
+<td><code>nude, natural body, bare skin…</code></td>
+<td>что рисовать в маске</td>
+</tr>
+<tr>
+<td><code>--steps</code> / <code>--cfg</code></td>
+<td>30 / 7.0</td>
+<td>качество / следование промпту</td>
+</tr>
+<tr>
+<td><code>--grow</code></td>
+<td>6</td>
+<td>расширить маску на N px (захватить края одежды)</td>
+</tr>
+<tr>
+<td><code>--seed</code> / <code>--denoise</code></td>
+<td>42 / 1.0</td>
+<td>другой вариант / сила перерисовки</td>
+</tr>
+<tr>
+<td><code>--prep</code> / <code>--dry-run</code></td>
+<td></td>
+<td>собрать <code>mask.html</code> / только workflow</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="если-что-то-не-так_1">Если что-то не так</h3>
+<ul>
+<li><strong>Остались куски одежды</strong> — закрась шире, <code>--grow 10</code>, другой seed.</li>
+<li><strong>Кривая анатомия</strong> — смотри 4 варианта, бери лучший; сложные позы (руки поверх тела)
+  требуют 2–3 попыток.</li>
+<li><strong>Изменилось лицо</strong> — не закрашивай лицо; если закрасил, сотри ластиком.</li>
+<li><strong>Мало места у краёв</strong> — маска должна заходить на 5–10 px за одежду.</li>
+</ul>
+<h3 id="время-и-деньги">Время и деньги</h3>
+<p>~1–2 мин на 4 варианта, <strong>~$0.05–0.1</strong>. Можно гонять сколько угодно, пока под жив.</p>
+<hr />
+<h2 id="3-раздеть-в-видео-wan-22-animate">3. Раздеть в видео (Wan 2.2 Animate)</h2>
+<h3 id="как-работает_2">Как работает</h3>
+<ol>
+<li>Есть <strong>раздетый референс</strong> (из сценария 2) — с её лицом и телом.</li>
+<li>Animate по точке ведёт выбранного человека через ролик (SAM2), ищет позу (ViTPose)
+   и вставляет персонажа с референса: фон из оригинала, движения из позы, тело и лицо с референса.</li>
+<li>Ролик длиннее ~5 с режется на куски по 77 кадров; каждый следующий продолжает движение
+   с последних 5 кадров, потом всё склеивается со звуком.</li>
+</ol>
+<h3 id="что-нужно_2">Что нужно</h3>
+<ul>
+<li>ролик;</li>
+<li><strong>раздетый референс</strong> (сценарий 2) — <code>undressed.png</code>;</li>
+<li>точка на человеке в кадре; при людях рядом — точка «не он» (<code>--not</code>).</li>
+</ul>
+<h3 id="установка_2">Установка</h3>
+<p><span class="badge pod">ПОД</span></p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/setup.sh --animate-only
+bash /workspace/Wan2.2-lora/bin/setup.sh --only verify
+</code></pre>
+<h3 id="шаги_2">Шаги</h3>
+<p><span class="badge pc">ПК</span> ролик и референс в задание, подготовка:</p>
+<pre><code class="language-bash">mkdir -p ~/wan/ws/jobs/video/p3_test01
+cp ~/wan/clips/test03.mp4 ~/wan/ws/jobs/video/p3_test01/clip.mp4
+cp ~/wan/results/p2_test01/undressed.png ~/wan/ws/jobs/video/p3_test01/ref.png
+cd ~/workspace/github/Wan2.2-lora
+WORKSPACE=~/wan/ws bash bin/make_video.sh p3_test01 --prep --max-seconds 5
+</code></pre>
+<p>Открой <code>~/wan/ws/jobs/video/p3_test01/pick.html</code>: <strong>клик</strong> по ней (зелёная точка),
+<strong>Shift+клик</strong> по соседу (красная, «не он»). Страница соберёт команду.</p>
+<p><span class="badge pod">ПОД</span> залить и запустить:</p>
+<pre><code class="language-bash">rsync -avP --mkpath --exclude='clip.*' ~/wan/ws/jobs/video/p3_test01/ pod:/workspace/jobs/video/p3_test01/
+bash /workspace/Wan2.2-lora/bin/make_video.sh p3_test01 --point 412,230 --ref ref.png
+</code></pre>
+<p><span class="badge pc">ПК</span> скачать:</p>
+<pre><code class="language-bash">rsync -avP pod:/workspace/jobs/video/p3_test01/out.mp4 \
+           pod:/workspace/jobs/video/p3_test01/compare.mp4 \
+           pod:/workspace/jobs/video/p3_test01/check_mask.png ~/wan/results/p3_test01/
+</code></pre>
+<h3 id="что-смотреть_2">Что смотреть</h3>
+<ul>
+<li><code>check_mask.png</code> — кого заменили (чёрная область). Не тот — точка точнее, <code>--not</code> на соседа.</li>
+<li><code>compare.mp4</code> — оригинал и результат рядом.</li>
+<li><code>out.mp4</code> — результат со звуком оригинала.</li>
+</ul>
+<h3 id="длина-и-склейка">Длина и склейка</h3>
+<ul>
+<li>До ~5 с — один кусок, быстро.</li>
+<li>25 с — ~5 кусков, скрипт режет и склеивает сам, вручную ничего не надо.</li>
+<li>1–2 мин — можно, но дорого и долго; лучше кусками по 25 с и потом склеить.</li>
+</ul>
+<p>Ручная склейка готовых кусков (если делал по отдельности):</p>
+<pre><code class="language-bash">printf &quot;file '%s'\n&quot; out1.mp4 out2.mp4 out3.mp4 out4.mp4 out5.mp4 &gt; list.txt
+ffmpeg -f concat -safe 0 -i list.txt -c copy final.mp4
+</code></pre>
+<h3 id="флаги_2">Флаги</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Флаг</th>
+<th>По умолчанию</th>
+<th>Что это</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--point X,Y</code></td>
+<td>—</td>
+<td>точка на человеке (из <code>pick.html</code>)</td>
+</tr>
+<tr>
+<td><code>--not X,Y</code></td>
+<td>—</td>
+<td>исключить соседа (можно несколько)</td>
+</tr>
+<tr>
+<td><code>--ref IMG</code></td>
+<td>—</td>
+<td>референс (раздетое фото)</td>
+</tr>
+<tr>
+<td><code>--hq</code></td>
+<td>480p</td>
+<td>подготовить в ~720p (в ~2.5 раза дольше)</td>
+</tr>
+<tr>
+<td><code>--start</code> / <code>--max-seconds</code></td>
+<td>0 / 10</td>
+<td>откуда и сколько секунд</td>
+</tr>
+<tr>
+<td><code>--seed</code> / <code>--steps</code></td>
+<td>42 / 6</td>
+<td>другой вариант / шаги</td>
+</tr>
+<tr>
+<td><code>--relight</code></td>
+<td>1.0</td>
+<td>подгонка света под сцену</td>
+</tr>
+<tr>
+<td><code>--identity X</code></td>
+<td>выкл.</td>
+<td>подмешать LoRA лица (0.3–0.6), если она есть</td>
+</tr>
+<tr>
+<td><code>--refs --lora NAME --ref-prompt "..."</code></td>
+<td></td>
+<td>сгенерировать референс из LoRA (нужен <code>full</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="если-что-то-не-так_2">Если что-то не так</h3>
+<ul>
+<li><strong>Заменили не того / не целиком</strong> — <code>check_mask.png</code>; точка в центр тела, ещё 1–2 точки,
+  <code>--not</code> на соседа.</li>
+<li><strong>Шов между кусками</strong> — другой <code>--seed</code>, перегенерировать; или делать куски по 5 с отдельно.</li>
+<li><strong>Лицо не похоже</strong> — лучший референс (резкое лицо анфас) или <code>--identity 0.5</code> с LoRA.</li>
+<li><strong>Долго</strong> — это нормально: 25 с ≈ 1.5–2.5 ч. Уменьши <code>--steps</code> или разрешение.</li>
+</ul>
+<h3 id="время-и-деньги-a40-720p">Время и деньги (A40, 720p)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Длина</th>
+<th>Время</th>
+<th>Цена</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5 с</td>
+<td>10–20 мин</td>
+<td>~$0.3–0.5</td>
+</tr>
+<tr>
+<td>25 с</td>
+<td>1.5–2.5 ч</td>
+<td>~$1.5–2.5</td>
+</tr>
+<tr>
+<td>1–2 мин</td>
+<td>2–5 ч</td>
+<td>~$5–12</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="4-комбинации">4. Комбинации</h2>
+<ul>
+<li><strong>Её лицо + её раздетое тело</strong> в чужом ролике → сценарий <strong>3</strong> (референс уже с её лицом).</li>
+<li><strong>Только лицо</strong>, тело/одежда из видео → сценарий <strong>1</strong>.</li>
+<li><strong>Раздетое фото</strong> для соцсетей → сценарий <strong>2</strong>.</li>
+<li><strong>Одеть в другое</strong> (не раздеть) → <code>make_video.sh --ref-prompt "..."</code> с LoRA (нужен <code>full</code>).</li>
+</ul>
+<hr />
+<h2 id="5-шпаргалка">5. Шпаргалка</h2>
+<pre><code class="language-bash"># установка
+bash bin/setup.sh --face-only        # только лицо
+bash bin/setup.sh --undress-only     # раздеть фото
+bash bin/setup.sh --animate-only     # раздеть в видео
+bash bin/setup.sh                    # всё + обучение LoRA
+bash bin/setup.sh --only verify      # проверка
+
+# 1. лицо
+bash bin/face_swap.sh JOB --source a.jpg b.jpg --hq [--max-seconds 5]
+
+# 2. фото
+WORKSPACE=~/wan/ws bash bin/undress.sh JOB --prep     # дома
+bash bin/undress.sh JOB --count 4                      # на поде
+
+# 3. видео
+WORKSPACE=~/wan/ws bash bin/make_video.sh JOB --prep --max-seconds 5   # дома
+bash bin/make_video.sh JOB --point X,Y --ref ref.png                   # на поде
+</code></pre>
+<hr />
+<h2 id="6-частые-вопросы">6. Частые вопросы</h2>
+<p><strong>Нужна ли LoRA?</strong> Для этих трёх сценариев — нет. FaceFusion берёт лицо с фото, inpaint
+сохраняет лицо с исходника. LoRA нужна, только если хочешь генерировать её в любой одежде/позе
+(<code>--refs</code>) — тогда ставь <code>full</code> и обучай.</p>
+<p><strong>Почему «похоже», а не «точь-в-точь»?</strong> Это генеративные модели, а не фотомонтаж. Лицо и тело
+воспроизводятся по референсу; 100% совпадения не гарантируется.</p>
+<p><strong>Можно 1–2 минуты?</strong> Для сценария 1 — легко и дёшево. Для сценария 3 — можно, но долго и дорого;
+делай блоками по 25 с.</p>
+<p><strong>Сколько диска?</strong> 50 ГБ для 1–2, 80–200 ГБ для 3.</p>
+<p><strong>Это законно?</strong> Только с согласия человека на фото. Ответственность на тебе.</p>
+</article></main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  // Theme toggle (remembered per browser, page works without storage too).
+  var root = document.documentElement, btn = document.getElementById("theme");
+  try { var t = localStorage.getItem("manual-theme"); if (t) root.dataset.theme = t; } catch (e) {}
+  function isDark() {
+    return root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  btn.onclick = function () {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("manual-theme", root.dataset.theme); } catch (e) {}
+    location.reload();
+  };
+  // Copy buttons on command blocks.
+  document.querySelectorAll("pre > code").forEach(function (code) {
+    var b = document.createElement("button");
+    b.className = "copy"; b.type = "button"; b.textContent = "Копировать";
+    b.onclick = function () {
+      var text = code.innerText;
+      var done = function () { b.textContent = "Скопировано"; setTimeout(function () { b.textContent = "Копировать"; }, 1500); };
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(done, function () { select(code); });
+      } else { select(code); }
+    };
+    code.parentNode.appendChild(b);
+  });
+  function select(el) { var r = document.createRange(); r.selectNodeContents(el); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+  // Highlight the current section in the table of contents.
+  var links = Array.prototype.slice.call(document.querySelectorAll("nav.toc a"));
+  var heads = links.map(function (a) { return document.getElementById(decodeURIComponent(a.hash.slice(1))); });
+  addEventListener("scroll", function () {
+    var i = heads.length - 1;
+    while (i > 0 && heads[i] && heads[i].getBoundingClientRect().top > 120) i--;
+    links.forEach(function (a, k) { a.classList.toggle("active", k === i); });
+  }, { passive: true });
+  // Diagrams (needs internet for the mermaid script; without it the diagram source stays visible).
+  if (window.mermaid) {
+    mermaid.initialize({ startOnLoad: false, theme: isDark() ? "dark" : "default", securityLevel: "strict",
+                         flowchart: { htmlLabels: true, curve: "basis" } });
+    mermaid.run({ querySelector: "pre.mermaid" });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Build docs/manual.html from docs/manual.md.
+"""Build an HTML guide from a Markdown file (default: docs/manual.md -> docs/manual.html).
 
 Usage (from the repository root):
     uv run --no-project --with markdown==3.7 python tools/build_manual.py
+    uv run --no-project --with markdown==3.7 python tools/build_manual.py \
+        --src docs/stages.md --out docs/stages.html --title "Wan2.2-lora — 3 сценария"
 
 The HTML keeps the same content as the Markdown, adds a sidebar table of contents,
 copy buttons on commands, [ПК]/[ПОД] badges and renders the ```mermaid blocks.
 """
+import argparse
 import html
 import re
 from pathlib import Path
@@ -24,7 +27,7 @@ TEMPLATE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wan2.2-lora — руководство</title>
+<title>__TITLE__</title>
 <style>
 /* Layout: sticky table of contents on the left, one reading column on the right */
 :root {
@@ -174,11 +177,19 @@ def github_like(text):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--src", type=Path, default=SRC, help="Markdown file (default: docs/manual.md)")
+    parser.add_argument("--out", type=Path, default=OUT, help="HTML file (default: docs/manual.html)")
+    parser.add_argument("--title", default="Wan2.2-lora — руководство", help="page title")
+    args = parser.parse_args()
+    src = args.src if args.src.is_absolute() else ROOT / args.src
+    out = args.out if args.out.is_absolute() else ROOT / args.out
+
     md = markdown.Markdown(
         extensions=["tables", "fenced_code", "sane_lists", "toc"],
         extension_configs={"toc": {"slugify": slugify_unicode, "toc_depth": "2-3"}},
     )
-    body = md.convert(github_like(SRC.read_text(encoding="utf-8")))
+    body = md.convert(github_like(src.read_text(encoding="utf-8")))
 
     # ```mermaid blocks -> <pre class="mermaid"> for mermaid.js
     body = re.sub(
@@ -195,11 +206,12 @@ def main():
     # wide tables scroll inside their own box on phones
     body = body.replace("<table>", '<div class="table-wrap"><table>').replace("</table>", "</table></div>")
 
-    page = (TEMPLATE.replace("__TOC__", md.toc)
+    page = (TEMPLATE.replace("__TITLE__", html.escape(args.title))
+                    .replace("__TOC__", md.toc)
                     .replace("__BODY__", body)
                     .replace("__MERMAID__", html.escape(MERMAID_JS)))
-    OUT.write_text(page, encoding="utf-8")
-    print(f"written {OUT.relative_to(ROOT)} ({len(page) // 1024} KB)")
+    out.write_text(page, encoding="utf-8")
+    print(f"written {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out} ({len(page) // 1024} KB)")
 
 
 if __name__ == "__main__":
