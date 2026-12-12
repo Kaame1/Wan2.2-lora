@@ -156,6 +156,7 @@ rsync -avP pod:/workspace/jobs/video/test01/face_out.mp4 pod:/workspace/jobs/vid
 | `--selector` | `reference` | `reference` (одно лицо), `one`, `many` (все) |
 | `--start` / `--max-seconds` | 0 / 0 | вырезать кусок (0 — весь ролик) |
 | `--scale` | 1.0 | масштаб выхода (1.0 — как в оригинале) |
+| `--nsfw-check` | выкл. | включить NSFW-проверку FaceFusion (по умолчанию отключена: иначе на откровенных роликах молча выходит с кодом 1) |
 | `--queue FILE` / `--dry-run` | | очередь заданий / только показать команду |
 
 Выход: `face_out.mp4` (со звуком), `face_compare.mp4` (до/после), `face_check.png` (первый кадр).
