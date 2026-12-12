@@ -7,7 +7,7 @@
 #   bash bin/setup.sh                  full setup, or a quick re-check on a new pod
 #   bash bin/setup.sh --no-models      software only, skip model downloads
 #   bash bin/setup.sh --verify         also run deep checks (CUDA, ComfyUI node imports)
-#   bash bin/setup.sh --only STEP      one step: system|uv|python|musubi|comfyui|models|verify
+#   bash bin/setup.sh --only STEP      one step: system|uv|python|musubi|comfyui|facefusion|models|verify
 #
 # Env: WORKSPACE (default /workspace), HF_TOKEN (optional, raises download limits).
 set -euo pipefail
@@ -201,6 +201,35 @@ step_comfyui() {
   ok "ComfyUI installed"
 }
 
+step_facefusion() {
+  git_sync "$FACE_FUSION_DIR" "$FACE_FUSION_REPO" "$FACE_FUSION_REF"
+  ensure_venv "$FACE_FUSION_VENV"
+  local stamp="$FACE_FUSION_VENV/.pipeline-stamp"
+  local want="facefusion=$FACE_FUSION_REF ort=$ONNXRUNTIME_GPU_VERSION"
+  if stamp_ok "$stamp" "$want"; then
+    ok "FaceFusion ${FACE_FUSION_REF}"
+  else
+    log "FaceFusion: installing dependencies"
+    uv pip install --quiet --python "$FACE_FUSION_VENV/bin/python" -r "$FACE_FUSION_DIR/requirements.txt"
+    # requirements.txt pulls the CPU onnxruntime; replace it with the CUDA build (same module name).
+    uv pip uninstall --quiet --python "$FACE_FUSION_VENV/bin/python" onnxruntime onnxruntime-gpu onnxruntime-openvino \
+      >/dev/null 2>&1 || true
+    uv pip install --quiet --python "$FACE_FUSION_VENV/bin/python" "onnxruntime-gpu==$ONNXRUNTIME_GPU_VERSION"
+    PIP_RAN=1
+    echo "$want" > "$stamp"
+    ok "FaceFusion installed"
+  fi
+  # Default models (~2 GB) go into the repo dir on the pod disk; anything else is fetched on first use.
+  if ((DO_MODELS)); then
+    if [[ ! -d "$FACE_FUSION_DIR/.assets/models" ]] || [[ -z "$(ls -A "$FACE_FUSION_DIR/.assets/models" 2>/dev/null)" ]]; then
+      log "FaceFusion: downloading default models (~2 GB)"
+      ( cd "$FACE_FUSION_DIR" && "$FACE_FUSION_VENV/bin/python" facefusion.py force-download --log-level warn ) \
+        || warn "FaceFusion model download failed; it will retry on the first face_swap.sh run"
+    fi
+    ok "FaceFusion models"
+  fi
+}
+
 MISSING=()
 MISSING_BYTES=0
 TOTAL_BYTES=0
@@ -277,6 +306,14 @@ PY
   "$MUSUBI_VENV/bin/python" -c 'import musubi_tuner, accelerate, transformers' \
     && ok "musubi-tuner imports" || warn "musubi-tuner import failed"
 
+  log "verify: onnxruntime CUDA (FaceFusion)"
+  "$FACE_FUSION_VENV/bin/python" - <<'PY' || warn "onnxruntime CUDA provider missing (FaceFusion would run on CPU)"
+import onnxruntime as ort
+providers = ort.get_available_providers()
+print("  providers:", ", ".join(providers))
+raise SystemExit(0 if "CUDAExecutionProvider" in providers else 1)
+PY
+
   log "verify: ComfyUI loads its node packs (~1 min)"
   local out
   # shellcheck disable=SC2046
@@ -312,8 +349,8 @@ step_preflight
 
 if [[ -n "$ONLY" ]]; then
   case "$ONLY" in
-    system|uv|python|musubi|comfyui|models|verify) ;;
-    *) die "unknown step: $ONLY (system|uv|python|musubi|comfyui|models|verify)" ;;
+    system|uv|python|musubi|comfyui|facefusion|models|verify) ;;
+    *) die "unknown step: $ONLY (system|uv|python|musubi|comfyui|facefusion|models|verify)" ;;
   esac
   if [[ "$ONLY" != system && "$ONLY" != uv ]] && ! command -v uv >/dev/null 2>&1; then
     die "uv is not installed yet: run the full bin/setup.sh first"
@@ -332,6 +369,7 @@ step_python
 write_constraints
 step_musubi
 step_comfyui
+step_facefusion
 if ((DO_MODELS)); then
   step_models
 else

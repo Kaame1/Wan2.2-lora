@@ -16,3 +16,4 @@ clip_vision/clip_vision_h.safetensors	Comfy-Org/Wan_2.1_ComfyUI_repackaged	split
 detection/yolov10m.onnx	Wan-AI/Wan2.2-Animate-14B	process_checkpoint/det/yolov10m.onnx	61659339	animate
 detection/vitpose-l-wholebody.onnx	JunkyByte/easy_ViTPose	onnx/wholebody/vitpose-l-wholebody.onnx	1234579166	animate
 sam2/sam2.1_hiera_base_plus.safetensors	Kijai/sam2-safetensors	sam2.1_hiera_base_plus.safetensors	323474320	animate
+checkpoints/juggernautXL_v9.safetensors	RunDiffusion/Juggernaut-XL-v9	Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors	7105348188	inpaint

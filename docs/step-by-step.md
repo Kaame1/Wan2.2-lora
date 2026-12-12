@@ -139,6 +139,29 @@ rsync -avPm --include='*/' --include='out*.mp4' --include='compare.mp4' --includ
 | `--pick` | под: `models/loras/me_v1/` | `me_v1.safetensors`, `info.json` (триггер, эпоха) |
 | Генерация | под: `jobs/video/test01/` | `out.mp4` (со звуком), `compare.mp4` (до/после), `check_mask.png` (кого заменили — чёрным), `ref.png` |
 
+## Только лицо (без замены тела)
+
+Не Animate, а FaceFusion: тело/одежда/фон из видео, меняется только лицо, повороты головы сохраняются.
+```bash
+# [ПК] clip.mp4 + source.jpg (фото лица) в папку задания
+rsync -avP --mkpath ~/wan/ws/jobs/video/test01/ pod:/workspace/jobs/video/test01/
+# [ПОД]
+bash /workspace/Wan2.2-lora/bin/face_swap.sh test01 --hq
+# [ПК]
+rsync -avP pod:/workspace/jobs/video/test01/face_out.mp4 pod:/workspace/jobs/video/test01/face_compare.mp4 ~/wan/results/test01/
+```
+
+## Раздеть фото (референс)
+
+```bash
+# [ПК] photo.jpg в папке задания, затем:
+bash bin/undress.sh test01 --prep          # открыть mask.html, закрасить одежду, скачать mask.png
+rsync -avP --mkpath ~/wan/ws/jobs/video/test01/ pod:/workspace/jobs/video/test01/
+# [ПОД]
+bash /workspace/Wan2.2-lora/bin/undress.sh test01 --count 4   # -> undressed.png
+bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --ref /workspace/jobs/video/test01/undressed.png
+```
+
 ## Если что-то не так
 
 - **Заменили не того / не целиком** — смотри `check_mask.png`: точку в центр тела, ещё 1–2 точки на том же человеке, `--not` на соседа.

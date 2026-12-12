@@ -140,7 +140,7 @@ Host pod
 /workspace/
 ├── Wan2.2-lora/                     ← scripts (git clone)
 ├── queue.txt                        ← your queue (rsync from the PC)
-├── models/                          ← ~102 GB, downloaded by setup.sh
+├── models/                          ← ~125 GB, downloaded by setup.sh
 │   ├── diffusion_models/
 │   │   ├── wan2.2_t2v_high_noise_14B_fp16.safetensors   ← Wan T2V (training, reference pictures)
 │   │   ├── wan2.2_t2v_low_noise_14B_fp16.safetensors
@@ -190,6 +190,8 @@ Wan2.2-lora/
 │   ├── setup.sh         ← install everything on a pod (~10 min, re-run safe)
 │   ├── train_lora.sh    ← photos → captions → training → previews → --pick
 │   ├── make_video.sh    ← --prep, references, person replacement, queue
+│   ├── face_swap.sh     ← только лицо (FaceFusion), тело/одежда/фон из оригинала
+│   ├── undress.sh       ← фото → без одежды (маска + SDXL inpaint), референс для Animate
 │   ├── comfy.py         ← builds the ComfyUI workflows (prompts, models, sampler settings)
 │   ├── comfyui.sh       ← start ComfyUI by hand (UI on port 8188)
 │   └── lib.sh           ← shared paths and helpers

@@ -19,6 +19,11 @@ MUSUBI_REF=f8a1b03794a49239a3539015075f5123d6c07d66   # 2026-09-27, musubi-tuner
 COMFY_REPO=https://github.com/Comfy-Org/ComfyUI.git
 COMFY_REF=v0.46.0                 # 2026-11-18, native WanAnimateToVideo + int8_convrot weights
 
+# FaceFusion: face-only swap (bin/face_swap.sh). Runs in its own venv, no torch needed.
+FACE_FUSION_REPO=https://github.com/facefusion/facefusion.git
+FACE_FUSION_REF=3.9.2             # 2026-10-26
+ONNXRUNTIME_GPU_VERSION=1.24.4    # CUDA 12 build that FaceFusion 3.9.2 installs for cuda@12
+
 # Captioning model for train_lora.sh (musubi's caption_images_by_qwen_vl.py).
 # Downloaded on demand to the container disk, NOT to the volume (16.6 GB).
 CAPTIONER_REPO=Comfy-Org/Qwen-Image_ComfyUI

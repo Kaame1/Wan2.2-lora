@@ -7,6 +7,7 @@ Builds ComfyUI API workflows in code and runs them on a local ComfyUI server
 Commands:
   ref      reference stills of a person LoRA (Wan 2.2 T2V A14B, 1 frame)
   animate  replace the selected person in a prepared clip (Wan 2.2 Animate)
+  inpaint  repaint a masked area of a photo (SDXL, e.g. remove clothes)
   stop     stop the ComfyUI server that this script started
 
 Run it with the ComfyUI venv:  /workspace/venvs/comfyui/bin/python bin/comfy.py ...
@@ -40,6 +41,11 @@ WAN_NEGATIVE = (
     "静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
 )
 
+SDXL_NEGATIVE = (
+    "clothes, dress, shirt, t-shirt, bra, panties, underwear, jeans, skirt, jacket, text, watermark, logo, "
+    "deformed, bad anatomy, extra limbs, blurry, low quality"
+)
+
 # Model file names as listed in config/models.tsv.
 T2V_HIGH = "wan2.2_t2v_high_noise_14B_fp16.safetensors"
 T2V_LOW = "wan2.2_t2v_low_noise_14B_fp16.safetensors"
@@ -54,6 +60,7 @@ CLIP_VISION = "clip_vision_h.safetensors"
 SAM2 = "sam2.1_hiera_base_plus.safetensors"
 VITPOSE = "vitpose-l-wholebody.onnx"
 YOLO = "yolov10m.onnx"
+INPAINT_MODEL = "juggernautXL_v9.safetensors"
 
 # Wan Animate works in chunks: the first one is up to 81 frames, every next one
 # re-uses the last 5 generated frames as motion context and adds 72 new frames.
@@ -128,6 +135,36 @@ def build_ref(a):
     images = g.add("VAEDecode", samples=g.out(low), vae=g.out(vae))
     g.add("SaveImage", "refs", images=g.out(images), filename_prefix=f"pipeline/{a.run_id}/ref")
     return g.nodes
+
+
+def build_inpaint(a):
+    """SDXL inpainting: repaint the masked area (clothes) from the prompt, keep the rest."""
+    g = Graph()
+    ckpt = g.add("CheckpointLoaderSimple", ckpt_name=INPAINT_MODEL)
+    photo = g.add("VHS_LoadImagePath", "photo", image=str(a.image), custom_width=a.width, custom_height=a.height)
+    mask_img = g.add("VHS_LoadImagePath", "mask", image=str(a.mask), custom_width=a.width, custom_height=a.height)
+    mask = g.add("ImageToMask", image=g.out(mask_img), channel="red")
+    pos = g.add("CLIPTextEncode", "positive", text=a.prompt, clip=g.out(ckpt, 1))
+    neg = g.add("CLIPTextEncode", "negative", text=a.negative, clip=g.out(ckpt, 2))
+    latent = g.add("VAEEncodeForInpaint", pixels=g.out(photo), vae=g.out(ckpt, 2), mask=g.out(mask),
+                   grow_mask_by=a.grow)
+    if a.count > 1:
+        latent = g.add("RepeatLatentBatch", samples=g.out(latent), amount=a.count)
+    sampled = g.add("KSampler", model=g.out(ckpt), seed=a.seed, steps=a.steps, cfg=a.cfg,
+                    sampler_name=a.sampler, scheduler=a.scheduler, positive=g.out(pos), negative=g.out(neg),
+                    latent_image=g.out(latent), denoise=a.denoise)
+    decoded = g.add("VAEDecode", samples=g.out(sampled), vae=g.out(ckpt, 2))
+    g.add("SaveImage", "inpaint", images=g.out(decoded), filename_prefix=f"pipeline/{a.run_id}/undress")
+    return g.nodes
+
+
+def image_size(path, long_side=1024, step=64):
+    """Portrait/landscape size for SDXL: long side ~1024, both sides multiples of 64."""
+    from PIL import Image
+    with Image.open(path) as im:
+        w, h = im.size
+    scale = long_side / max(w, h)
+    return (max(step, round(w * scale / step) * step), max(step, round(h * scale / step) * step))
 
 
 def points_json(points):
@@ -409,6 +446,24 @@ def main():
     a.add_argument("--out-dir", type=Path, required=True)
     a.add_argument("--dump", help="only write the workflow JSON to this file")
 
+    i = sub.add_parser("inpaint", help="SDXL inpainting: repaint the masked area (e.g. remove clothes)")
+    i.add_argument("--image", type=Path, required=True, help="source photo")
+    i.add_argument("--mask", type=Path, required=True, help="white = repaint, black = keep")
+    i.add_argument("--prompt", default="nude, natural body, bare skin, photorealistic, same pose, same background")
+    i.add_argument("--negative", default=SDXL_NEGATIVE)
+    i.add_argument("--width", type=int, default=0, help="0 = compute from the photo (long side 1024)")
+    i.add_argument("--height", type=int, default=0)
+    i.add_argument("--steps", type=int, default=30)
+    i.add_argument("--cfg", type=float, default=7.0)
+    i.add_argument("--sampler", default="dpmpp_2m")
+    i.add_argument("--scheduler", default="karras")
+    i.add_argument("--denoise", type=float, default=1.0)
+    i.add_argument("--grow", type=int, default=6, help="expand the mask by N pixels")
+    i.add_argument("--seed", type=int, default=42)
+    i.add_argument("--count", type=int, default=1, help="variants (different noise per batch item)")
+    i.add_argument("--out-dir", type=Path, required=True)
+    i.add_argument("--dump", help="only write the workflow JSON to this file")
+
     sub.add_parser("stop", help="stop the ComfyUI server started by this script")
     args = p.parse_args()
 
@@ -423,6 +478,19 @@ def main():
         if outputs is not None:
             files = collect(outputs, nodes, "refs", args.out_dir, "ref_{:02d}.png")
             log(f"{len(files)} reference images in {args.out_dir}")
+    elif args.cmd == "inpaint":
+        if not args.dump:
+            for path in (args.image, args.mask):
+                if not path.is_file():
+                    sys.exit(f"missing input file: {path}")
+        if not args.width or not args.height:
+            args.width, args.height = image_size(args.image)
+        log(f"inpaint {args.image.name} at {args.width}x{args.height}, {args.count} variant(s)")
+        nodes = build_inpaint(args)
+        outputs = execute(nodes, args)
+        if outputs is not None:
+            files = collect(outputs, nodes, "inpaint", args.out_dir, "undressed_{:02d}.png")
+            log(f"{len(files)} image(s) in {args.out_dir}")
     else:
         for path in (args.video, args.ref):
             if not args.dump and not path.is_file():

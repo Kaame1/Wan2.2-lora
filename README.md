@@ -8,6 +8,8 @@ LoRA своего лица для **Wan 2.2 14B** и вставка себя в 
 | `bin/comfyui.sh` | Запускает ComfyUI на порту 8188 с моделями из `/workspace/models` | ✅ готов |
 | `bin/train_lora.sh` | Фото → LoRA (подписи, кэш, обучение, превью по эпохам) | ✅ готов |
 | `bin/make_video.sh` | Ролик 5 с + LoRA → ты вместо выбранного человека, со звуком оригинала | ✅ готов |
+| `bin/face_swap.sh` | Только лицо в ролике → её лицо (FaceFusion); тело, одежда, фон и повороты головы из оригинала | ✅ готов |
+| `bin/undress.sh` | Фото → то же фото без одежды (маска кистью + SDXL inpaint), для референса Animate | ✅ готов |
 | `bin/comfy.py` | Собирает графы ComfyUI в коде и запускает их без интерфейса (для `make_video.sh`) | ✅ готов |
 
 Схема всего процесса: [`docs/pipeline.html`](docs/pipeline.html) (скачать и открыть в браузере).
@@ -132,13 +134,67 @@ test02 --point 300,180 --not 520,200 --lora me_v1
 | `--fast` | | референсы за 4 шага вместо 20 |
 | `--keep-frames`, `--dry-run` | | оставить PNG-кадры; только записать граф в `logs/` |
 
+## Только лицо (без замены тела)
+
+Если нужно поменять **только лицо**, а тело, одежда, фон и движения остаются из оригинала — это FaceFusion, а не Animate. Повороты головы (roll/pitch/yaw) наследуются автоматически, звук сохраняется. LoRA не нужна: достаточно 1–3 фото лица.
+
+```bash
+# на поде, после setup.sh; clip.mp4 и source.jpg уже в папке задания
+bash /workspace/Wan2.2-lora/bin/face_swap.sh test01              # качество по умолчанию
+bash /workspace/Wan2.2-lora/bin/face_swap.sh test01 --hq         # 512 boost + gpen_bfr_512
+bash /workspace/Wan2.2-lora/bin/face_swap.sh test01 --fast       # быстрый черновик
+bash /workspace/Wan2.2-lora/bin/face_swap.sh test01 --start 12 --max-seconds 25
+rsync -avP pod:/workspace/jobs/video/test01/face_out.mp4 pod:/workspace/jobs/video/test01/face_compare.mp4 ./
+```
+
+| Флаг | По умолчанию | Что это |
+|---|---|---|
+| `--source IMG …` | `source.*`/`face.*` в папке | фото лица-источника (1–3) |
+| `--target FILE` | `clip.*` в папке | ролик |
+| `--hq` / `--fast` | — | 512 boost + `gpen_bfr_512` / `inswapper_128` + `gfpgan_1.4` |
+| `--face-position N` | 0 | какое лицо на опорном кадре (0 = самое крупное) |
+| `--selector` | `reference` | `reference` (одно лицо), `one`, `many` (все) |
+| `--start` / `--max-seconds` | 0 / 0 | вырезать кусок (0 — весь ролик) |
+| `--scale` | 1.0 | масштаб выхода (1.0 — как в оригинале) |
+| `--queue FILE` / `--dry-run` | | очередь заданий / только показать команду |
+
+Выход: `face_out.mp4` (со звуком), `face_compare.mp4` (до/после), `face_check.png` (первый кадр).
+
+## Раздеть фото (референс для Animate)
+
+Если нужно, чтобы в ролике человек был без одежды, проще всего раздеть **фото** и подать его как `--ref`:
+
+```bash
+# дома: фото в папку задания, собрать страницу с кистью
+cp her_full_body.jpg ~/wan/ws/jobs/video/test01/photo.jpg
+bash bin/undress.sh test01 --prep
+# открыть jobs/video/test01/mask.html, закрасить одежду белым, скачать mask.png в ту же папку
+
+# на поде: залить фото + маску, перерисовать
+rsync -avP --mkpath ~/wan/ws/jobs/video/test01/ pod:/workspace/jobs/video/test01/
+bash /workspace/Wan2.2-lora/bin/undress.sh test01 --count 4
+# -> jobs/video/test01/undressed.png (+ undressed_01..04.png)
+# затем это фото идёт референсом:
+bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --ref /workspace/jobs/video/test01/undressed.png
+```
+
+Лицо на фото остаётся её (inpaint трогает только закрашенную одежду), поэтому LoRA не нужна. Пропорции тела берутся с раздетого референса: хочешь грудь меньше — правь референс.
+
+| Флаг | По умолчанию | Что это |
+|---|---|---|
+| `--prompt` | `nude, natural body, bare skin…` | что нарисовать в маске |
+| `--count` | 4 | сколько вариантов |
+| `--steps` / `--cfg` | 30 / 7.0 | качество/следование промпту |
+| `--grow` | 6 | расширить маску на N px (захватить края одежды) |
+| `--seed` / `--denoise` | 42 / 1.0 | другой вариант / сила перерисовки |
+
 ## Флаги `setup.sh`
 | Флаг | Что делает |
 |---|---|
 | *(без флагов)* | Полная установка или быстрая проверка |
 | `--no-models` | Только софт, без скачивания моделей |
 | `--verify` | Глубокая проверка: CUDA в обоих venv, загрузка всех нод ComfyUI |
-| `--only STEP` | Один шаг: `system`, `uv`, `python`, `musubi`, `comfyui`, `models`, `verify` |
+| `--only STEP` | Один шаг: `system`, `uv`, `python`, `musubi`, `comfyui`, `facefusion`, `models`, `verify` |
 
 Логи каждого запуска: `/workspace/logs/setup-*.log`.
 
@@ -149,6 +205,7 @@ test02 --point 300,180 --not 520,200 --lora me_v1
 | uv + Python 3.12 | `/workspace/.local/bin`, `/workspace/.python` | ~0.1 ГБ |
 | musubi-tuner + torch 2.11 (CUDA 12.8) | `/workspace/musubi-tuner`, `/workspace/venvs/musubi` | ~7 ГБ |
 | ComfyUI v0.46.0 + 4 пакета нод | `/workspace/ComfyUI`, `/workspace/venvs/comfyui` | ~9 ГБ |
+| FaceFusion 3.9.2 + onnxruntime-gpu | `/workspace/facefusion`, `/workspace/venvs/facefusion` | ~2 ГБ |
 | Модели (список: `config/models.tsv`) | `/workspace/models` | ~101 ГБ |
 
 Модели:
@@ -163,8 +220,9 @@ test02 --point 300,180 --not 520,200 --lora me_v1
 | Wan 2.2 Animate 14B int8 | 18.4 ГБ | замена человека в ролике |
 | Animate relight LoRA, LightX2V I2V LoRA, CLIP vision H | 3.4 ГБ | для Animate |
 | YOLOv10m, ViTPose-L, SAM 2.1 | 1.6 ГБ | поиск человека, поза, маска |
+| Juggernaut XL v9 (SDXL) | 7.1 ГБ | inpainting: раздеть фото под референс |
 
-Итого около 118 ГБ, поэтому диск пода — 200 ГБ.
+Итого около 125 ГБ, поэтому диск пода — 200 ГБ.
 
 ## Структура `/workspace` на поде
 ```
@@ -172,7 +230,7 @@ test02 --point 300,180 --not 520,200 --lora me_v1
 ├── Wan2.2-lora/      # this repo: bin/, config/
 ├── models/           # all models; ComfyUI runs with --models-directory here
 ├── jobs/             # train/<name>/, video/<job>/
-├── musubi-tuner/  ComfyUI/  venvs/  .python/  .local/
+├── musubi-tuner/  ComfyUI/  facefusion/  venvs/  .python/  .local/
 ├── logs/  .state/
 ```
 

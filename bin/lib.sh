@@ -20,6 +20,8 @@ STATE_DIR="$WS/.state"
 STAGE_DIR="$WS/.cache/hf-stage"      # partial downloads survive a pod restart
 MUSUBI_VENV="$VENVS_DIR/musubi"
 COMFY_VENV="$VENVS_DIR/comfyui"
+FACE_FUSION_DIR="$WS/facefusion"
+FACE_FUSION_VENV="$VENVS_DIR/facefusion"
 COMFY_OUT="$WS/jobs/.comfy-output"   # ComfyUI output dir; bin/comfy.py moves results out of it
 
 # Container-disk cache (wiped on Terminate, never eats volume space).
