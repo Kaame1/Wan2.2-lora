@@ -4,33 +4,48 @@
 # Safe to re-run: finished steps are detected and skipped.
 #
 # Usage:
-#   bash bin/setup.sh                  full setup, or a quick re-check on a new pod
+#   bash bin/setup.sh                  full setup (train + animate + inpaint + face), or a quick re-check
+#   bash bin/setup.sh --stage STAGE    face (~3 GB) | photo (~16 GB) | video (~37 GB) | full (~125 GB)
+#   bash bin/setup.sh --face-only      alias for --stage face
+#   bash bin/setup.sh --undress-only   alias for --stage photo
+#   bash bin/setup.sh --animate-only   alias for --stage video
 #   bash bin/setup.sh --no-models      software only, skip model downloads
 #   bash bin/setup.sh --verify         also run deep checks (CUDA, ComfyUI node imports)
-#   bash bin/setup.sh --face-only      stage 1: FaceFusion only (~3 GB), no Wan/ComfyUI/SDXL
 #   bash bin/setup.sh --only STEP      one step: system|uv|python|musubi|comfyui|facefusion|models|verify
 #
 # Env: WORKSPACE (default /workspace), HF_TOKEN (optional, raises download limits).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-usage() { sed -n '6,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '6,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 ONLY=""
 DO_MODELS=1
 DO_VERIFY=0
-FACE_ONLY=0
+STAGE=full
 while (($#)); do
   case "$1" in
-    --no-models) DO_MODELS=0 ;;
-    --verify)    DO_VERIFY=1 ;;
-    --face-only) FACE_ONLY=1 ;;
-    --only)      ONLY="${2:-}"; shift ;;
+    --no-models)    DO_MODELS=0 ;;
+    --verify)       DO_VERIFY=1 ;;
+    --face-only)    STAGE=face ;;
+    --undress-only) STAGE=photo ;;
+    --animate-only) STAGE=video ;;
+    --stage)        STAGE="${2:-}"; shift ;;
+    --only)         ONLY="${2:-}"; shift ;;
     -h|--help)   usage; exit 0 ;;
     *)           usage; die "unknown option: $1" ;;
   esac
   shift
 done
+
+# face  = FaceFusion only; photo = ComfyUI + SDXL inpaint; video = + Animate; full = everything.
+case "$STAGE" in
+  face)  WANT_MUSUBI=0; WANT_COMFY=0; WANT_FACE=1; WANT_MODELS=0; MODEL_FILTER="" ;;
+  photo) WANT_MUSUBI=0; WANT_COMFY=1; WANT_FACE=0; WANT_MODELS=1; MODEL_FILTER="inpaint" ;;
+  video) WANT_MUSUBI=0; WANT_COMFY=1; WANT_FACE=0; WANT_MODELS=1; MODEL_FILTER="inpaint,animate" ;;
+  full)  WANT_MUSUBI=1; WANT_COMFY=1; WANT_FACE=1; WANT_MODELS=1; MODEL_FILTER="" ;;
+  *)     usage; die "unknown stage: $STAGE (face|photo|video|full)" ;;
+esac
 
 CONSTRAINTS="$STATE_DIR/torch-constraints.txt"
 PIP_RAN=0
@@ -297,10 +312,12 @@ step_models() {
 }
 
 step_verify() {
-  local v
-  if ((FACE_ONLY == 0)); then
+  local v out nv_libs venvs=()
+  if ((WANT_MUSUBI)); then venvs+=("$MUSUBI_VENV"); fi
+  if ((WANT_COMFY)); then venvs+=("$COMFY_VENV"); fi
+  if ((${#venvs[@]})); then
     log "verify: torch + CUDA"
-    for v in "$MUSUBI_VENV" "$COMFY_VENV"; do
+    for v in "${venvs[@]}"; do
       if [[ ! -x "$v/bin/python" ]]; then
         warn "missing venv $v"
         continue
@@ -312,25 +329,27 @@ gpu = torch.cuda.get_device_name(0) if cuda else "no GPU visible"
 print(f"  {sys.argv[1]:8s} torch {torch.__version__}, CUDA: {cuda} ({gpu})")
 PY
     done
+  fi
+  if ((WANT_MUSUBI)); then
     "$MUSUBI_VENV/bin/python" -c 'import musubi_tuner, accelerate, transformers' \
       && ok "musubi-tuner imports" || warn "musubi-tuner import failed"
   fi
 
-  log "verify: onnxruntime CUDA (FaceFusion)"
-  local nv_libs
-  nv_libs="$(find "$FACE_FUSION_VENV" -type d -path '*/site-packages/nvidia/*/lib' 2>/dev/null | paste -sd: -)"
-  if [[ -d /usr/local/cuda/lib64 ]]; then nv_libs="/usr/local/cuda/lib64${nv_libs:+:$nv_libs}"; fi
-  LD_LIBRARY_PATH="$nv_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$FACE_FUSION_VENV/bin/python" - <<'PY' \
-    || warn "onnxruntime CUDA provider missing (FaceFusion would run on CPU)"
+  if ((WANT_FACE)); then
+    log "verify: onnxruntime CUDA (FaceFusion)"
+    nv_libs="$(find "$FACE_FUSION_VENV" -type d -path '*/site-packages/nvidia/*/lib' 2>/dev/null | paste -sd: -)"
+    if [[ -d /usr/local/cuda/lib64 ]]; then nv_libs="/usr/local/cuda/lib64${nv_libs:+:$nv_libs}"; fi
+    LD_LIBRARY_PATH="$nv_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$FACE_FUSION_VENV/bin/python" - <<'PY' \
+      || warn "onnxruntime CUDA provider missing (FaceFusion would run on CPU)"
 import onnxruntime as ort
 providers = ort.get_available_providers()
 print("  providers:", ", ".join(providers))
 raise SystemExit(0 if "CUDAExecutionProvider" in providers else 1)
 PY
+  fi
 
-  if ((FACE_ONLY == 0)); then
+  if ((WANT_COMFY)); then
     log "verify: ComfyUI loads its node packs (~1 min)"
-    local out
     # shellcheck disable=SC2046
     out="$(cd "$COMFY_DIR" && "$COMFY_VENV/bin/python" main.py --quick-test-for-ci --cpu $(comfy_args) 2>&1)" \
       || warn "ComfyUI quick test exited with an error"
@@ -342,12 +361,14 @@ PY
       ok "ComfyUI + node packs import"
     fi
 
-    MISSING=(); MISSING_BYTES=0; TOTAL_BYTES=0
-    for_each_model plan_model
-    if ((${#MISSING[@]})); then
-      warn "missing models: ${MISSING[*]}"
-    else
-      ok "models: all present"
+    if ((DO_MODELS)); then
+      MISSING=(); MISSING_BYTES=0; TOTAL_BYTES=0
+      for_each_model plan_model
+      if ((${#MISSING[@]})); then
+        warn "missing models: ${MISSING[*]}"
+      else
+        ok "models: all present"
+      fi
     fi
   fi
 }
@@ -376,35 +397,19 @@ if [[ -n "$ONLY" ]]; then
   exit 0
 fi
 
-if ((FACE_ONLY)); then
-  step_system
-  step_uv
-  step_python
-  step_facefusion
-  step_verify
-  if ((PIP_RAN)); then
-    uv cache clean --quiet || true
-  fi
-  {
-    echo "date=$(date -Is)"
-    echo "facefusion=$FACE_FUSION_REF ort=$ONNXRUNTIME_GPU_VERSION uv=$UV_VERSION"
-  } > "$STATE_DIR/setup.ok"
-  log "done in $((SECONDS / 60))m $((SECONDS % 60))s. FaceFusion ready (stage 1). Log: $LOG_FILE"
-  log "next: bash $REPO_DIR/bin/face_swap.sh JOB --source a.jpg b.jpg c.jpg --hq"
-  exit 0
-fi
-
 FIRST_RUN=1
 [[ -f "$STATE_DIR/setup.ok" ]] && FIRST_RUN=0
+
+step_system
 step_uv
 step_python
-write_constraints
-step_musubi
-step_comfyui
-step_facefusion
-if ((DO_MODELS)); then
+if ((WANT_MUSUBI || WANT_COMFY)); then write_constraints; fi
+if ((WANT_MUSUBI)); then step_musubi; fi
+if ((WANT_COMFY)); then step_comfyui; fi
+if ((WANT_FACE)); then step_facefusion; fi
+if ((WANT_MODELS && DO_MODELS)); then
   step_models
-else
+elif ((WANT_MODELS)); then
   log "models: skipped (--no-models)"
 fi
 if ((DO_VERIFY || FIRST_RUN || PIP_RAN)); then
@@ -416,12 +421,16 @@ if ((PIP_RAN)); then
   uv cache clean --quiet || true
 fi
 
-if ((DO_MODELS)); then
-  {
-    echo "date=$(date -Is)"
-    echo "musubi=$MUSUBI_REF comfy=$COMFY_REF torch=$TORCH_VERSION uv=$UV_VERSION"
-  } > "$STATE_DIR/setup.ok"
-fi
+{
+  echo "date=$(date -Is)"
+  echo "stage=$STAGE"
+  echo "musubi=$MUSUBI_REF comfy=$COMFY_REF facefusion=$FACE_FUSION_REF torch=$TORCH_VERSION uv=$UV_VERSION"
+} > "$STATE_DIR/setup.ok"
 
-log "done in $((SECONDS / 60))m $((SECONDS % 60))s. Volume: $(human "$(free_bytes "$WS")") free. Log: $LOG_FILE"
-log "start ComfyUI: bash $REPO_DIR/bin/comfyui.sh   (RunPod: Connect -> HTTP 8188)"
+log "done in $((SECONDS / 60))m $((SECONDS % 60))s (stage $STAGE). Volume: $(human "$(free_bytes "$WS")") free. Log: $LOG_FILE"
+case "$STAGE" in
+  face)  log "next: bash $REPO_DIR/bin/face_swap.sh JOB --source a.jpg b.jpg c.jpg --hq" ;;
+  photo) log "next: bash $REPO_DIR/bin/undress.sh JOB --prep   (then paint the mask and run undress.sh JOB)" ;;
+  video) log "next: bash $REPO_DIR/bin/undress.sh JOB --prep, then make_video.sh JOB --point X,Y --ref undressed.png" ;;
+  full)  log "start ComfyUI: bash $REPO_DIR/bin/comfyui.sh   (RunPod: Connect -> HTTP 8188)" ;;
+esac

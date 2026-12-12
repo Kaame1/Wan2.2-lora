@@ -65,10 +65,18 @@ take_lock() {
 hf_cli() { uvx --quiet --python "$PYTHON_VERSION" --from "huggingface_hub==$HF_HUB_VERSION" hf "$@"; }
 
 # Iterate over config/models.tsv; calls "$1 dest repo path size used_by" per entry.
+# MODEL_FILTER (comma list, e.g. "inpaint,animate") keeps only rows whose used_by overlaps it.
 for_each_model() {
-  local fn="$1" dest repo path size used_by
+  local fn="$1" dest repo path size used_by tag match
   while IFS=$'\t' read -r dest repo path size used_by; do
     [[ -z "$dest" || "$dest" == \#* ]] && continue
+    if [[ -n "${MODEL_FILTER:-}" ]]; then
+      match=0
+      for tag in ${used_by//,/ }; do
+        [[ ",$MODEL_FILTER," == *",$tag,"* ]] && match=1
+      done
+      ((match)) || continue
+    fi
     "$fn" "$dest" "$repo" "$path" "$size" "$used_by"
   done < "$MODELS_MANIFEST"
 }

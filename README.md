@@ -193,12 +193,24 @@ bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --ref /work
 | Флаг | Что делает |
 |---|---|
 | *(без флагов)* | Полная установка или быстрая проверка |
-| `--face-only` | **Этап 1:** только FaceFusion (~3 ГБ), без Wan/ComfyUI/SDXL. Для «поменять только лицо» |
+| `--stage STAGE` | Что ставить: `face`, `photo`, `video`, `full` (см. таблицу ниже) |
+| `--face-only` | = `--stage face` |
+| `--undress-only` | = `--stage photo` |
+| `--animate-only` | = `--stage video` |
 | `--no-models` | Только софт, без скачивания моделей |
-| `--verify` | Глубокая проверка: CUDA в обоих venv, загрузка всех нод ComfyUI |
+| `--verify` | Глубокая проверка: CUDA, загрузка нод ComfyUI, наличие моделей |
 | `--only STEP` | Один шаг: `system`, `uv`, `python`, `musubi`, `comfyui`, `facefusion`, `models`, `verify` |
 
-**Два этапа.** Для «поменять только лицо» хватает `setup.sh --face-only`: ставится только FaceFusion (~3 ГБ, ~5 мин). Для Animate и inpaint нужен полный `setup.sh` (~125 ГБ).
+**Этапы установки** (качается только нужное):
+
+| Этап | Что ставится | Модели | Диск | GPU |
+|---|---|---|---|---|
+| `face` | FaceFusion | FaceFusion (~2 ГБ) | ~3 ГБ | 24 ГБ хватит |
+| `photo` | ComfyUI + SDXL inpaint | Juggernaut XL | ~16 ГБ | 24 ГБ |
+| `video` | ComfyUI + Animate + SDXL | Animate-набор + SDXL | ~37 ГБ | 48 ГБ |
+| `full` | всё + musubi (обучение LoRA) | все | ~125 ГБ | 48 ГБ |
+
+`photo` — только раздеть фото. `video` — раздеть в видео (референс из `photo`). `full` нужен для обучения LoRA и генерации референсов из LoRA (`--refs`).
 
 Логи каждого запуска: `/workspace/logs/setup-*.log`.
 
