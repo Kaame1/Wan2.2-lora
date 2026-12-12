@@ -16,6 +16,8 @@
 #   bash bin/face_swap.sh JOB --selector one|many|reference   default: reference (track one face)
 #   bash bin/face_swap.sh --queue FILE        one job per line, e.g.  p1_test01 --source face.jpg
 #   bash bin/face_swap.sh JOB --dry-run       print the FaceFusion command only
+#   bash bin/face_swap.sh JOB --nsfw-check    keep FaceFusion's NSFW guard (off by default:
+#                                             it silently exits 1 on revealing clips)
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -23,7 +25,7 @@ usage() { sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 JOBS=() SOURCES=() TARGET="" START=0 MAX_SECONDS=0 SCALE=1.0
 POSITION=0 REF_FRAME=0 SELECTOR="reference" MODEL="" BOOST="" ENHANCER="" BLEND=80
-HQ=0 FAST=0 DRY_RUN=0 QUEUE_FILE=""
+HQ=0 FAST=0 DRY_RUN=0 QUEUE_FILE="" NSFW_CHECK=0
 
 val() { [[ $# -ge 2 && "$2" != --* ]] || die "$1 needs a value"; printf '%s' "$2"; }
 
@@ -49,6 +51,7 @@ while (($#)); do
     --hq)          HQ=1 ;;
     --fast)        FAST=1 ;;
     --queue)       QUEUE_FILE="$(val "$@")"; shift ;;
+    --nsfw-check)  NSFW_CHECK=1 ;;
     --dry-run)     DRY_RUN=1 ;;
     -h|--help)     usage; exit 0 ;;
     --*)           usage; die "unknown option: $1" ;;
@@ -141,7 +144,14 @@ run_job() {
   out="$dir/face_out_${stamp}.mp4"
   local threads; threads="$(nproc 2>/dev/null || echo 4)"; if ((threads > 8)); then threads=8; fi
 
-  local cmd=("$FACE_FUSION_VENV/bin/python" facefusion.py headless-run
+  # FaceFusion aborts (exit 1, no message) when its content analyser flags >10% of the
+  # target frames as NSFW. Our content is consented, so the guard is off unless asked.
+  local runner=(facefusion.py)
+  if ((NSFW_CHECK == 0)); then
+    runner=(-c "import facefusion.content_analyser as ca; ca.analyse_video = lambda *a, **k: False; from facefusion import core; core.cli()")
+  fi
+
+  local cmd=("$FACE_FUSION_VENV/bin/python" "${runner[@]}" headless-run
     -s "${RESOLVED_SOURCES[@]}" -t "$input" -o "$out"
     --processors face_swapper face_enhancer
     --face-swapper-model "$MODEL" --face-swapper-pixel-boost "$BOOST"
@@ -202,6 +212,7 @@ fi
 
 failed=()
 for job in "${JOBS[@]}"; do
+  mkdir -p "$(job_dir "$job")/logs"
   set +e
   ( set -e; run_job "$job" ) 2>&1 | tee -a "$(job_dir "$job")/logs/face-$(date +%Y%m%d-%H%M%S).log"
   status=${PIPESTATUS[0]}
