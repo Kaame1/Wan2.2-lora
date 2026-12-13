@@ -257,16 +257,16 @@ step_aux() {
   # Small HF repos used by bin/clothes_mask.py and bin/describe.py (photo undress helpers).
   local seg="$MODELS_DIR/hf/segformer_clothes" flo="$MODELS_DIR/hf/florence2_base"
   if ((DO_MODELS)); then
-    if [[ ! -f "$seg/model.safetensors" ]]; then
+    if [[ ! -f "$seg/config.json" || ! -f "$seg/model.safetensors" ]]; then
       log "aux: segformer clothes (~110 MB)"
       mkdir -p "$seg"
-      hf_cli download "$AUX_SEGFORMER_REPO" --include config.json preprocessor_config.json model.safetensors \
+      hf_cli download "$AUX_SEGFORMER_REPO" config.json preprocessor_config.json model.safetensors \
         --local-dir "$seg" >/dev/null
     fi
-    if [[ ! -f "$flo/model.safetensors" ]]; then
+    if [[ ! -f "$flo/config.json" || ! -f "$flo/model.safetensors" ]]; then
       log "aux: Florence-2-base (~460 MB)"
       mkdir -p "$flo"
-      hf_cli download "$AUX_FLORENCE_REPO" --include config.json preprocessor_config.json \
+      hf_cli download "$AUX_FLORENCE_REPO" config.json preprocessor_config.json \
         configuration_florence2.py modeling_florence2.py processing_florence2.py tokenizer.json \
         tokenizer_config.json vocab.json model.safetensors --local-dir "$flo" >/dev/null
     fi
