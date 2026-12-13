@@ -5,7 +5,7 @@
 #
 # Usage:
 #   bash bin/setup.sh                  full setup (train + animate + inpaint + face), or a quick re-check
-#   bash bin/setup.sh --stage STAGE    face (~3 GB) | photo (~23 GB) | video (~43 GB) | full (~131 GB)
+#   bash bin/setup.sh --stage STAGE    face (~3 GB) | photo (~30 GB) | video (~50 GB) | full (~138 GB)
 #   bash bin/setup.sh --face-only      alias for --stage face
 #   bash bin/setup.sh --undress-only   alias for --stage photo
 #   bash bin/setup.sh --animate-only   alias for --stage video
@@ -255,7 +255,7 @@ step_facefusion() {
 
 step_aux() {
   # Small HF repos used by bin/clothes_mask.py and bin/describe.py (photo undress helpers).
-  local seg="$MODELS_DIR/hf/segformer_clothes" flo="$MODELS_DIR/hf/florence2_base"
+  local seg="$MODELS_DIR/hf/segformer_clothes" qwen="$MODELS_DIR/hf/qwen25vl3b"
   if ((DO_MODELS)); then
     if [[ ! -f "$seg/config.json" || ! -f "$seg/model.safetensors" ]]; then
       log "aux: segformer clothes (~110 MB)"
@@ -263,18 +263,16 @@ step_aux() {
       hf_cli download "$AUX_SEGFORMER_REPO" config.json preprocessor_config.json model.safetensors \
         --local-dir "$seg" >/dev/null
     fi
-    if [[ ! -f "$flo/config.json" || ! -f "$flo/model.safetensors" ]]; then
-      log "aux: Florence-2-base (~460 MB)"
-      mkdir -p "$flo"
-      hf_cli download "$AUX_FLORENCE_REPO" config.json preprocessor_config.json \
-        configuration_florence2.py modeling_florence2.py processing_florence2.py tokenizer.json \
-        tokenizer_config.json vocab.json model.safetensors --local-dir "$flo" >/dev/null
+    if [[ ! -f "$qwen/config.json" || ! -f "$qwen/model.safetensors.index.json" ]]; then
+      log "aux: Qwen2.5-VL-3B (~7 GB)"
+      mkdir -p "$qwen"
+      hf_cli download "$AUX_QWEN_REPO" --local-dir "$qwen" >/dev/null
     fi
   fi
   if [[ -x "$COMFY_VENV/bin/python" ]]; then
-    uv pip install --quiet --python "$COMFY_VENV/bin/python" timm einops sentencepiece
+    uv pip install --quiet --python "$COMFY_VENV/bin/python" --constraint "$CONSTRAINTS" timm einops sentencepiece qwen-vl-utils
   fi
-  ok "aux models (segformer, florence2)"
+  ok "aux models (segformer, qwen2.5-vl)"
 }
 
 MISSING=()

@@ -40,9 +40,9 @@ flowchart LR
 | Этап | Команда | Что ставится | Размер | Диск | GPU |
 |---|---|---|---|---|---|
 | `face` | `setup.sh --face-only` | FaceFusion | ~3 ГБ | 50 ГБ | 24 ГБ |
-| `photo` | `setup.sh --undress-only` | ComfyUI + SDXL | ~23 ГБ | 50 ГБ | 24 ГБ |
-| `video` | `setup.sh --animate-only` | ComfyUI + Animate + SDXL | ~43 ГБ | 80 ГБ | 48 ГБ |
-| `full` | `setup.sh` | всё + обучение LoRA | ~131 ГБ | 200 ГБ | 48 ГБ |
+| `photo` | `setup.sh --undress-only` | ComfyUI + SDXL | ~30 ГБ | 50 ГБ | 24 ГБ |
+| `video` | `setup.sh --animate-only` | ComfyUI + Animate + SDXL | ~50 ГБ | 80 ГБ | 48 ГБ |
+| `full` | `setup.sh` | всё + обучение LoRA | ~138 ГБ | 200 ГБ | 48 ГБ |
 
 Сценарий 3 использует раздетое фото из сценария 2 как референс, поэтому `video` включает SDXL.
 
@@ -191,7 +191,7 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 ### Как работает
 
 1. **Авто-маска** (Segformer clothes) находит одежду и сумку на фото.
-2. **Авто-промпт** (Florence-2) описывает тело, позу, свет и фон; одежда из описания убирается.
+2. **Авто-промпт** (Qwen2.5-VL) описывает тело, позу, свет и фон; одежда из описания убирается.
 3. **ControlNet OpenPose** держит скелет: руки, ноги и наклон тела остаются как на фото.
 4. SDXL (Juggernaut XL v9) перерисовывает только маску в кожу на разрешении до ~1280 px.
 
@@ -254,7 +254,7 @@ bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --count 4
 | Флаг | По умолчанию | Что это |
 |---|---|---|
 | `--auto-mask` | выкл. | маска одежды Segformer |
-| `--auto-prompt` | выкл. | промпт из фото Florence-2 |
+| `--auto-prompt` | выкл. | промпт из фото Qwen2.5-VL |
 | `--no-controlnet` | ControlNet вкл. | отключить контроль позы |
 | `--controlnet-strength` | 0.7 | сила ControlNet |
 | `--long-side` | 1280 | разрешение inpaint |

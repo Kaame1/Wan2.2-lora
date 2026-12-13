@@ -42,4 +42,4 @@ COMFY_NODES=(
 
 # Small HF repos for the photo-undress helpers (bin/clothes_mask.py, bin/describe.py).
 AUX_SEGFORMER_REPO=mattmdjaga/segformer_b2_clothes
-AUX_FLORENCE_REPO=microsoft/Florence-2-base
+AUX_QWEN_REPO=Qwen/Qwen2.5-VL-3B-Instruct

@@ -45,12 +45,12 @@ STAGES: dict[str, dict] = {
     },
     "photo": {
         "title": "Раздеть фото (SDXL inpaint)",
-        "size_gb": 23,
+        "size_gb": 30,
         "install": ["bash", "bin/setup.sh", "--undress-only"],
     },
     "video": {
         "title": "Раздеть в видео (Wan Animate)",
-        "size_gb": 43,
+        "size_gb": 50,
         "install": ["bash", "bin/setup.sh", "--animate-only"],
     },
 }
@@ -100,7 +100,7 @@ PIPELINES: list[dict] = [
             {"name": "auto_mask", "type": "bool", "default": True,
              "label": "Авто-маска одежды (Segformer)"},
             {"name": "auto_prompt", "type": "bool", "default": True,
-             "label": "Авто-промпт по фото (Florence-2)"},
+             "label": "Авто-промпт по фото (Qwen2.5-VL)"},
             {"name": "controlnet", "type": "bool", "default": True,
              "label": "ControlNet позы (сохранять положение тела)"},
             {"name": "long_side", "type": "int", "default": 1280, "label": "Разрешение, длинная сторона"},
@@ -192,7 +192,7 @@ def installed(stage_id: str) -> bool:
             MODELS / "checkpoints" / "juggernautXL_v9.safetensors",
             MODELS / "controlnet" / "openpose_sdxl.safetensors",
             MODELS / "hf" / "segformer_clothes" / "model.safetensors",
-            MODELS / "hf" / "florence2_base" / "model.safetensors",
+            MODELS / "hf" / "qwen25vl3b" / "config.json",
         )
         if stage_id == "photo":
             return common

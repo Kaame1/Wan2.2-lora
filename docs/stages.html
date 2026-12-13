@@ -217,7 +217,7 @@ html { scroll-behavior: smooth; }
 <td><code>photo</code></td>
 <td><code>setup.sh --undress-only</code></td>
 <td>ComfyUI + SDXL</td>
-<td>~23 ГБ</td>
+<td>~30 ГБ</td>
 <td>50 ГБ</td>
 <td>24 ГБ</td>
 </tr>
@@ -225,7 +225,7 @@ html { scroll-behavior: smooth; }
 <td><code>video</code></td>
 <td><code>setup.sh --animate-only</code></td>
 <td>ComfyUI + Animate + SDXL</td>
-<td>~43 ГБ</td>
+<td>~50 ГБ</td>
 <td>80 ГБ</td>
 <td>48 ГБ</td>
 </tr>
@@ -233,7 +233,7 @@ html { scroll-behavior: smooth; }
 <td><code>full</code></td>
 <td><code>setup.sh</code></td>
 <td>всё + обучение LoRA</td>
-<td>~131 ГБ</td>
+<td>~138 ГБ</td>
 <td>200 ГБ</td>
 <td>48 ГБ</td>
 </tr>
@@ -422,7 +422,7 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 <h3 id="как-работает_1">Как работает</h3>
 <ol>
 <li><strong>Авто-маска</strong> (Segformer clothes) находит одежду и сумку на фото.</li>
-<li><strong>Авто-промпт</strong> (Florence-2) описывает тело, позу, свет и фон; одежда из описания убирается.</li>
+<li><strong>Авто-промпт</strong> (Qwen2.5-VL) описывает тело, позу, свет и фон; одежда из описания убирается.</li>
 <li><strong>ControlNet OpenPose</strong> держит скелет: руки, ноги и наклон тела остаются как на фото.</li>
 <li>SDXL (Juggernaut XL v9) перерисовывает только маску в кожу на разрешении до ~1280 px.</li>
 </ol>
@@ -484,7 +484,7 @@ bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --count 4
 <tr>
 <td><code>--auto-prompt</code></td>
 <td>выкл.</td>
-<td>промпт из фото Florence-2</td>
+<td>промпт из фото Qwen2.5-VL</td>
 </tr>
 <tr>
 <td><code>--no-controlnet</code></td>

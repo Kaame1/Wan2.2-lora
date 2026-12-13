@@ -131,9 +131,9 @@ make_auto_mask() {
 make_auto_prompt() {
   local photo="$1"
   [[ -x "$COMFY_VENV/bin/python" ]] || die "ComfyUI is not installed: run bin/setup.sh --undress-only"
-  log "[$JOB] auto-prompt (florence-2)"
+  log "[$JOB] auto-prompt (qwen2.5-vl)"
   WORKSPACE="$WS" "$COMFY_VENV/bin/python" "$REPO_DIR/bin/describe.py" \
-    --image "$photo" --model "$MODELS_DIR/hf/florence2_base"
+    --image "$photo" --model "$MODELS_DIR/hf/qwen25vl3b"
 }
 
 if [[ "$MODE" == prep ]]; then

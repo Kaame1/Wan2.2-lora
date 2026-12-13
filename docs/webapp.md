@@ -189,7 +189,7 @@ Swagger с CDN).
 | `photo_undress` | `photo` | фото в полный рост | маска одежды (авто + кисть) | `undressed.png` + варианты в `undress/` |
 | `video_undress` | `video` | видео + раздетый референс | точка на человеке | `out.mp4`, `compare.mp4`, `check_*.png` |
 
-У `photo_undress` по умолчанию включены авто-маска (Segformer), авто-промпт (Florence-2) и ControlNet позы; маску можно поправить кистью.
+У `photo_undress` по умолчанию включены авто-маска (Segformer), авто-промпт (Qwen2.5-VL) и ControlNet позы; маску можно поправить кистью.
 
 Этапы ставятся кнопкой «Установить» (это те же `setup.sh --face-only` / `--undress-only` /
 `--animate-only`). LoRA для сценариев не обязательна; для `video_undress` её можно указать

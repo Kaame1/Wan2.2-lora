@@ -177,14 +177,14 @@ bash /workspace/Wan2.2-lora/bin/undress.sh test01 --auto-mask --auto-prompt --co
 bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --ref /workspace/jobs/video/test01/undressed.png
 ```
 
-Авто-маска (Segformer) сама находит одежду и сумку; авто-промпт (Florence-2) описывает фото;
+Авто-маска (Segformer) сама находит одежду и сумку; авто-промпт (Qwen2.5-VL) описывает фото;
 ControlNet OpenPose держит скелет, чтобы руки/поза не уезжали. Маску можно поправить кистью
 в `mask.html` (или в веб-панели).
 
 | Флаг | По умолчанию | Что это |
 |---|---|---|
 | `--auto-mask` | выкл. | маска одежды Segformer (в `--prep` тоже) |
-| `--auto-prompt` | выкл. | промпт из фото через Florence-2 |
+| `--auto-prompt` | выкл. | промпт из фото через Qwen2.5-VL |
 | `--no-controlnet` | ControlNet вкл. | отключить контроль позы |
 | `--controlnet-strength` | 0.7 | сила ControlNet |
 | `--long-side` | 1280 | разрешение inpaint (длинная сторона) |
@@ -226,9 +226,9 @@ WEB_TOKEN='придумай-токен' bash /workspace/Wan2.2-lora/bin/webapp.s
 | Этап | Что ставится | Модели | Диск | GPU |
 |---|---|---|---|---|
 | `face` | FaceFusion | FaceFusion (~2 ГБ) | ~3 ГБ | 24 ГБ хватит |
-| `photo` | ComfyUI + SDXL inpaint | Juggernaut XL | ~23 ГБ | 24 ГБ |
-| `video` | ComfyUI + Animate + SDXL | Animate-набор + SDXL | ~43 ГБ | 48 ГБ |
-| `full` | всё + musubi (обучение LoRA) | все | ~131 ГБ | 48 ГБ |
+| `photo` | ComfyUI + SDXL inpaint | Juggernaut XL | ~30 ГБ | 24 ГБ |
+| `video` | ComfyUI + Animate + SDXL | Animate-набор + SDXL | ~50 ГБ | 48 ГБ |
+| `full` | всё + musubi (обучение LoRA) | все | ~138 ГБ | 48 ГБ |
 
 `photo` — только раздеть фото. `video` — раздеть в видео (референс из `photo`). `full` нужен для обучения LoRA и генерации референсов из LoRA (`--refs`).
 
@@ -242,7 +242,7 @@ WEB_TOKEN='придумай-токен' bash /workspace/Wan2.2-lora/bin/webapp.s
 | musubi-tuner + torch 2.11 (CUDA 12.8) | `/workspace/musubi-tuner`, `/workspace/venvs/musubi` | ~7 ГБ |
 | ComfyUI v0.46.0 + 5 пакетов нод | `/workspace/ComfyUI`, `/workspace/venvs/comfyui` | ~9 ГБ |
 | FaceFusion 3.9.2 + onnxruntime-gpu | `/workspace/facefusion`, `/workspace/venvs/facefusion` | ~2 ГБ |
-| Модели (список: `config/models.tsv`) | `/workspace/models` | ~107 ГБ |
+| Модели (список: `config/models.tsv`) | `/workspace/models` | ~114 ГБ |
 
 Модели:
 
@@ -258,9 +258,9 @@ WEB_TOKEN='придумай-токен' bash /workspace/Wan2.2-lora/bin/webapp.s
 | YOLOv10m, ViTPose-L, SAM 2.1 | 1.6 ГБ | поиск человека, поза, маска |
 | Juggernaut XL v9 (SDXL) | 7.1 ГБ | inpainting: раздеть фото под референс |
 | ControlNet OpenPose SDXL | 5.0 ГБ | сохранять позу при inpaint |
-| Segformer clothes + Florence-2-base | 0.6 ГБ | авто-маска одежды и авто-промпт по фото |
+| Segformer clothes + Qwen2.5-VL-3B | 7.6 ГБ | авто-маска одежды и авто-промпт по фото |
 
-Итого около 131 ГБ, поэтому диск пода — 200 ГБ.
+Итого около 138 ГБ, поэтому диск пода — 200 ГБ.
 
 ## Структура `/workspace` на поде
 ```

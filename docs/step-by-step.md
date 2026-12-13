@@ -158,7 +158,7 @@ rsync -avP pod:/workspace/jobs/video/test01/face_out.mp4 pod:/workspace/jobs/vid
 
 ## Раздеть фото (референс)
 
-Установка: `bash bin/setup.sh --undress-only` (только SDXL, ~23 ГБ). Для видео потом нужен `--animate-only` (~43 ГБ).
+Установка: `bash bin/setup.sh --undress-only` (только SDXL, ~30 ГБ). Для видео потом нужен `--animate-only` (~50 ГБ).
 ```bash
 # [ПК] photo.jpg в папке задания
 rsync -avP --mkpath ~/wan/ws/jobs/video/test01/ pod:/workspace/jobs/video/test01/
