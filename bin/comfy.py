@@ -145,7 +145,7 @@ def build_inpaint(a):
     mask_img = g.add("VHS_LoadImagePath", "mask", image=str(a.mask), custom_width=a.width, custom_height=a.height)
     mask = g.add("ImageToMask", image=g.out(mask_img), channel="red")
     pos = g.add("CLIPTextEncode", "positive", text=a.prompt, clip=g.out(ckpt, 1))
-    neg = g.add("CLIPTextEncode", "negative", text=a.negative, clip=g.out(ckpt, 2))
+    neg = g.add("CLIPTextEncode", "negative", text=a.negative, clip=g.out(ckpt, 1))
     latent = g.add("VAEEncodeForInpaint", pixels=g.out(photo), vae=g.out(ckpt, 2), mask=g.out(mask),
                    grow_mask_by=a.grow)
     if a.count > 1:
