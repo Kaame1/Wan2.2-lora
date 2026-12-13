@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Панель заданий</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b8cff'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/new">▶ Панель заданий</a>
+    <nav class="nav">
+      <a href="#/stages" data-nav="stages">Этапы</a>
+      <a href="#/new" data-nav="new">Новое задание</a>
+      <a href="#/jobs" data-nav="jobs">Задания</a>
+    </nav>
+    <div class="sys">
+      <a id="sys-running" class="sys-running" hidden></a>
+      <span id="sys-gpu" class="sys-item" title="GPU">GPU: …</span>
+      <span id="sys-disk" class="sys-item" title="Свободно на /workspace">Диск: …</span>
+      <button id="btn-terminate" class="btn danger small" type="button">Terminate pod</button>
+      <form id="logout-form" method="post" action="/logout" hidden>
+        <button class="btn small" type="submit">Выйти</button>
+      </form>
+    </div>
+  </header>
+
+  <main id="view" aria-live="polite"></main>
+
+  <dialog id="confirm"></dialog>
+  <div id="toasts" aria-live="assertive"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

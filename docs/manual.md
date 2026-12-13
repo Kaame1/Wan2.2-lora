@@ -194,6 +194,9 @@ Wan2.2-lora/
 │   ├── make_video.sh    ← --prep, references, person replacement, queue
 │   ├── face_swap.sh     ← только лицо (FaceFusion), тело/одежда/фон из оригинала
 │   ├── undress.sh       ← фото → без одежды (маска + SDXL inpaint), референс для Animate
+│   ├── webapp.sh        ← веб-панель на поде (установка этапов, загрузка, прогресс, результат)
+│   ├── webapp.py        ← бэкенд панели (FastAPI): очередь, SSE, файлы
+│   ├── webapp_pipelines.py ← сценарии панели (команды для face_swap/undress/make_video)
 │   ├── comfy.py         ← builds the ComfyUI workflows (prompts, models, sampler settings)
 │   ├── comfyui.sh       ← start ComfyUI by hand (UI on port 8188)
 │   └── lib.sh           ← shared paths and helpers
