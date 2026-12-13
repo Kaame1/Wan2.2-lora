@@ -10,15 +10,18 @@
 #    -> jobs/video/JOB/undressed.png (+ undressed_01..N.png variants)
 #
 # Usage:
-#   bash bin/undress.sh JOB --prep
+#   bash bin/undress.sh JOB --prep [--auto-mask]
 #   bash bin/undress.sh JOB [--prompt "..."] [--count 4] [--seed N] [--steps N] [--cfg N] [--grow N]
+#                         [--long-side 1280] [--auto-mask] [--auto-prompt] [--no-controlnet]
+#                         [--controlnet-strength 0.7] [--dilate 8]
 #   bash bin/undress.sh JOB --dry-run
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 MODE=run JOB="" PROMPT="" NEGATIVE="" COUNT=4 SEED=42 STEPS=30 CFG=7.0 DENOISE=1.0 GROW=6 DRY_RUN=0
+AUTO_MASK=0 AUTO_PROMPT=0 CONTROLNET=1 CN_STRENGTH=0.7 LONG_SIDE=1280 DILATE=8
 
 val() { [[ $# -ge 2 && "$2" != --* ]] || die "$1 needs a value"; printf '%s' "$2"; }
 while (($#)); do
@@ -32,6 +35,12 @@ while (($#)); do
     --cfg)      CFG="$(val "$@")"; shift ;;
     --denoise)  DENOISE="$(val "$@")"; shift ;;
     --grow)     GROW="$(val "$@")"; shift ;;
+    --long-side) LONG_SIDE="$(val "$@")"; shift ;;
+    --controlnet-strength) CN_STRENGTH="$(val "$@")"; shift ;;
+    --dilate)   DILATE="$(val "$@")"; shift ;;
+    --auto-mask) AUTO_MASK=1 ;;
+    --auto-prompt) AUTO_PROMPT=1 ;;
+    --no-controlnet) CONTROLNET=0 ;;
     --dry-run)  DRY_RUN=1 ;;
     -h|--help)  usage; exit 0 ;;
     --*)        usage; die "unknown option: $1" ;;
@@ -111,10 +120,27 @@ write_mask_html() {
 EOF
 }
 
+make_auto_mask() {
+  local photo="$1"
+  [[ -x "$COMFY_VENV/bin/python" ]] || die "ComfyUI is not installed: run bin/setup.sh --undress-only"
+  log "[$JOB] auto-mask (segformer clothes)"
+  WORKSPACE="$WS" "$COMFY_VENV/bin/python" "$REPO_DIR/bin/clothes_mask.py" \
+    --image "$photo" --out "$DIR/mask.png" --model "$MODELS_DIR/hf/segformer_clothes" --dilate "$DILATE"
+}
+
+make_auto_prompt() {
+  local photo="$1"
+  [[ -x "$COMFY_VENV/bin/python" ]] || die "ComfyUI is not installed: run bin/setup.sh --undress-only"
+  log "[$JOB] auto-prompt (florence-2)"
+  WORKSPACE="$WS" "$COMFY_VENV/bin/python" "$REPO_DIR/bin/describe.py" \
+    --image "$photo" --model "$MODELS_DIR/hf/florence2_base"
+}
+
 if [[ "$MODE" == prep ]]; then
   photo="$(find_photo)"
+  if ((AUTO_MASK)); then make_auto_mask "$photo"; fi
   write_mask_html "$photo"
-  ok "[$JOB] mask.html written"
+  ok "[$JOB] mask.html written$( ((AUTO_MASK)) && echo ', mask.png generated' || true)"
   echo "  open it: rsync -avP pod:$DIR/mask.html ./ && open mask.html"
   echo "  paint the clothes, download mask.png, put it in $DIR, then run: bash bin/undress.sh $JOB"
   exit 0
@@ -123,13 +149,22 @@ fi
 command -v ffmpeg >/dev/null || die "ffmpeg is missing: run bin/setup.sh"
 photo="$(find_photo)"
 mask="$DIR/mask.png"
+if ((AUTO_MASK)) && [[ ! -f "$mask" ]]; then make_auto_mask "$photo"; fi
 [[ -f "$mask" ]] || die "mask.png not found in $DIR: run --prep, paint the clothes and download mask.png"
+if ((AUTO_PROMPT)) && [[ -z "$PROMPT" ]]; then
+  caption="$(make_auto_prompt "$photo")"
+  PROMPT="${caption}, nude, natural body, bare skin, realistic skin texture, same pose, same lighting, same background"
+  log "[$JOB] prompt: $PROMPT"
+fi
 
 args=(inpaint --image "$(realpath "$photo")" --mask "$(realpath "$mask")" \
       --count "$COUNT" --seed "$SEED" --steps "$STEPS" --cfg "$CFG" --denoise "$DENOISE" \
-      --grow "$GROW" --out-dir "$DIR/undress")
+      --grow "$GROW" --long-side "$LONG_SIDE" --out-dir "$DIR/undress")
 if [[ -n "$PROMPT" ]]; then args+=(--prompt "$PROMPT"); fi
 if [[ -n "$NEGATIVE" ]]; then args+=(--negative "$NEGATIVE"); fi
+if ((CONTROLNET)); then
+  args+=(--controlnet openpose_sdxl.safetensors --controlnet-strength "$CN_STRENGTH")
+fi
 if ((DRY_RUN)); then args+=(--dump "$DIR/logs/workflow-inpaint.json"); fi
 
 if ((DRY_RUN == 0)); then

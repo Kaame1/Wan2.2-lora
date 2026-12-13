@@ -146,12 +146,24 @@ def build_inpaint(a):
     mask = g.add("ImageToMask", image=g.out(mask_img), channel="red")
     pos = g.add("CLIPTextEncode", "positive", text=a.prompt, clip=g.out(ckpt, 1))
     neg = g.add("CLIPTextEncode", "negative", text=a.negative, clip=g.out(ckpt, 1))
+    if a.controlnet:
+        # OpenPose ControlNet keeps the original skeleton, so arms/legs stay where they were.
+        pose = g.add("OpenposePreprocessor", "pose", image=g.out(photo), detect_hand="enable",
+                     detect_body="enable", detect_face="enable", resolution=max(a.width, a.height),
+                     scale_stick_for_xinsr_cn="disable")
+        cn = g.add("ControlNetLoader", control_net_name=a.controlnet)
+        applied = g.add("ControlNetApplyAdvanced", "controlnet", positive=g.out(pos), negative=g.out(neg),
+                        control_net=g.out(cn), image=g.out(pose), strength=a.controlnet_strength,
+                        start_percent=a.controlnet_start, end_percent=a.controlnet_end)
+        pos_in, neg_in = g.out(applied, 0), g.out(applied, 1)
+    else:
+        pos_in, neg_in = g.out(pos), g.out(neg)
     latent = g.add("VAEEncodeForInpaint", pixels=g.out(photo), vae=g.out(ckpt, 2), mask=g.out(mask),
                    grow_mask_by=a.grow)
     if a.count > 1:
         latent = g.add("RepeatLatentBatch", samples=g.out(latent), amount=a.count)
     sampled = g.add("KSampler", model=g.out(ckpt), seed=a.seed, steps=a.steps, cfg=a.cfg,
-                    sampler_name=a.sampler, scheduler=a.scheduler, positive=g.out(pos), negative=g.out(neg),
+                    sampler_name=a.sampler, scheduler=a.scheduler, positive=pos_in, negative=neg_in,
                     latent_image=g.out(latent), denoise=a.denoise)
     decoded = g.add("VAEDecode", samples=g.out(sampled), vae=g.out(ckpt, 2))
     g.add("SaveImage", "inpaint", images=g.out(decoded), filename_prefix=f"pipeline/{a.run_id}/undress")
@@ -459,6 +471,11 @@ def main():
     i.add_argument("--scheduler", default="karras")
     i.add_argument("--denoise", type=float, default=1.0)
     i.add_argument("--grow", type=int, default=6, help="expand the mask by N pixels")
+    i.add_argument("--long-side", type=int, default=1280, help="inpaint resolution (long side)")
+    i.add_argument("--controlnet", default="", help="ControlNet file under models/controlnet (empty = off)")
+    i.add_argument("--controlnet-strength", type=float, default=0.7)
+    i.add_argument("--controlnet-start", type=float, default=0.0)
+    i.add_argument("--controlnet-end", type=float, default=1.0)
     i.add_argument("--seed", type=int, default=42)
     i.add_argument("--count", type=int, default=1, help="variants (different noise per batch item)")
     i.add_argument("--out-dir", type=Path, required=True)
@@ -484,7 +501,7 @@ def main():
                 if not path.is_file():
                     sys.exit(f"missing input file: {path}")
         if not args.width or not args.height:
-            args.width, args.height = image_size(args.image)
+            args.width, args.height = image_size(args.image, args.long_side)
         log(f"inpaint {args.image.name} at {args.width}x{args.height}, {args.count} variant(s)")
         nodes = build_inpaint(args)
         outputs = execute(nodes, args)

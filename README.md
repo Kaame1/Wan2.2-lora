@@ -168,27 +168,31 @@ rsync -avP pod:/workspace/jobs/video/test01/face_out.mp4 pod:/workspace/jobs/vid
 Если нужно, чтобы в ролике человек был без одежды, проще всего раздеть **фото** и подать его как `--ref`:
 
 ```bash
-# дома: фото в папку задания, собрать страницу с кистью
+# дома: фото в папку задания
 cp her_full_body.jpg ~/wan/ws/jobs/video/test01/photo.jpg
-bash bin/undress.sh test01 --prep
-# открыть jobs/video/test01/mask.html, закрасить одежду белым, скачать mask.png в ту же папку
-
-# на поде: залить фото + маску, перерисовать
-rsync -avP --mkpath ~/wan/ws/jobs/video/test01/ pod:/workspace/jobs/video/test01/
-bash /workspace/Wan2.2-lora/bin/undress.sh test01 --count 4
+# на поде: авто-маска одежды + авто-промпт + ControlNet позы
+bash /workspace/Wan2.2-lora/bin/undress.sh test01 --auto-mask --auto-prompt --count 4
 # -> jobs/video/test01/undressed.png (+ undressed_01..04.png)
 # затем это фото идёт референсом:
 bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --ref /workspace/jobs/video/test01/undressed.png
 ```
 
-Лицо на фото остаётся её (inpaint трогает только закрашенную одежду), поэтому LoRA не нужна. Пропорции тела берутся с раздетого референса: хочешь грудь меньше — правь референс.
+Авто-маска (Segformer) сама находит одежду и сумку; авто-промпт (Florence-2) описывает фото;
+ControlNet OpenPose держит скелет, чтобы руки/поза не уезжали. Маску можно поправить кистью
+в `mask.html` (или в веб-панели).
 
 | Флаг | По умолчанию | Что это |
 |---|---|---|
-| `--prompt` | `nude, natural body, bare skin…` | что нарисовать в маске |
+| `--auto-mask` | выкл. | маска одежды Segformer (в `--prep` тоже) |
+| `--auto-prompt` | выкл. | промпт из фото через Florence-2 |
+| `--no-controlnet` | ControlNet вкл. | отключить контроль позы |
+| `--controlnet-strength` | 0.7 | сила ControlNet |
+| `--long-side` | 1280 | разрешение inpaint (длинная сторона) |
+| `--dilate` | 8 | расширить авто-маску, px |
+| `--prompt` | авто/стандартный | что нарисовать в маске |
 | `--count` | 4 | сколько вариантов |
 | `--steps` / `--cfg` | 30 / 7.0 | качество/следование промпту |
-| `--grow` | 6 | расширить маску на N px (захватить края одежды) |
+| `--grow` | 6 | расширить маску в inpaint, px |
 | `--seed` / `--denoise` | 42 / 1.0 | другой вариант / сила перерисовки |
 
 ## Веб-панель (всё в браузере)
@@ -222,9 +226,9 @@ WEB_TOKEN='придумай-токен' bash /workspace/Wan2.2-lora/bin/webapp.s
 | Этап | Что ставится | Модели | Диск | GPU |
 |---|---|---|---|---|
 | `face` | FaceFusion | FaceFusion (~2 ГБ) | ~3 ГБ | 24 ГБ хватит |
-| `photo` | ComfyUI + SDXL inpaint | Juggernaut XL | ~16 ГБ | 24 ГБ |
-| `video` | ComfyUI + Animate + SDXL | Animate-набор + SDXL | ~37 ГБ | 48 ГБ |
-| `full` | всё + musubi (обучение LoRA) | все | ~125 ГБ | 48 ГБ |
+| `photo` | ComfyUI + SDXL inpaint | Juggernaut XL | ~23 ГБ | 24 ГБ |
+| `video` | ComfyUI + Animate + SDXL | Animate-набор + SDXL | ~43 ГБ | 48 ГБ |
+| `full` | всё + musubi (обучение LoRA) | все | ~131 ГБ | 48 ГБ |
 
 `photo` — только раздеть фото. `video` — раздеть в видео (референс из `photo`). `full` нужен для обучения LoRA и генерации референсов из LoRA (`--refs`).
 
@@ -236,9 +240,9 @@ WEB_TOKEN='придумай-токен' bash /workspace/Wan2.2-lora/bin/webapp.s
 |---|---|---|
 | uv + Python 3.12 | `/workspace/.local/bin`, `/workspace/.python` | ~0.1 ГБ |
 | musubi-tuner + torch 2.11 (CUDA 12.8) | `/workspace/musubi-tuner`, `/workspace/venvs/musubi` | ~7 ГБ |
-| ComfyUI v0.46.0 + 4 пакета нод | `/workspace/ComfyUI`, `/workspace/venvs/comfyui` | ~9 ГБ |
+| ComfyUI v0.46.0 + 5 пакетов нод | `/workspace/ComfyUI`, `/workspace/venvs/comfyui` | ~9 ГБ |
 | FaceFusion 3.9.2 + onnxruntime-gpu | `/workspace/facefusion`, `/workspace/venvs/facefusion` | ~2 ГБ |
-| Модели (список: `config/models.tsv`) | `/workspace/models` | ~101 ГБ |
+| Модели (список: `config/models.tsv`) | `/workspace/models` | ~107 ГБ |
 
 Модели:
 
@@ -253,8 +257,10 @@ WEB_TOKEN='придумай-токен' bash /workspace/Wan2.2-lora/bin/webapp.s
 | Animate relight LoRA, LightX2V I2V LoRA, CLIP vision H | 3.4 ГБ | для Animate |
 | YOLOv10m, ViTPose-L, SAM 2.1 | 1.6 ГБ | поиск человека, поза, маска |
 | Juggernaut XL v9 (SDXL) | 7.1 ГБ | inpainting: раздеть фото под референс |
+| ControlNet OpenPose SDXL | 5.0 ГБ | сохранять позу при inpaint |
+| Segformer clothes + Florence-2-base | 0.6 ГБ | авто-маска одежды и авто-промпт по фото |
 
-Итого около 125 ГБ, поэтому диск пода — 200 ГБ.
+Итого около 131 ГБ, поэтому диск пода — 200 ГБ.
 
 ## Структура `/workspace` на поде
 ```

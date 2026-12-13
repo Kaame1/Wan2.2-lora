@@ -107,6 +107,7 @@ html { scroll-behavior: smooth; }
 <li><a href="#что-нужно_1">Что нужно</a></li>
 <li><a href="#установка_1">Установка</a></li>
 <li><a href="#шаги_1">Шаги</a></li>
+<li><a href="#поправить-маску-вручную">Поправить маску вручную</a></li>
 <li><a href="#что-смотреть_1">Что смотреть</a></li>
 <li><a href="#пропорции-тела">Пропорции тела</a></li>
 <li><a href="#флаги_1">Флаги</a></li>
@@ -216,7 +217,7 @@ html { scroll-behavior: smooth; }
 <td><code>photo</code></td>
 <td><code>setup.sh --undress-only</code></td>
 <td>ComfyUI + SDXL</td>
-<td>~16 ГБ</td>
+<td>~23 ГБ</td>
 <td>50 ГБ</td>
 <td>24 ГБ</td>
 </tr>
@@ -224,7 +225,7 @@ html { scroll-behavior: smooth; }
 <td><code>video</code></td>
 <td><code>setup.sh --animate-only</code></td>
 <td>ComfyUI + Animate + SDXL</td>
-<td>~37 ГБ</td>
+<td>~43 ГБ</td>
 <td>80 ГБ</td>
 <td>48 ГБ</td>
 </tr>
@@ -232,7 +233,7 @@ html { scroll-behavior: smooth; }
 <td><code>full</code></td>
 <td><code>setup.sh</code></td>
 <td>всё + обучение LoRA</td>
-<td>~125 ГБ</td>
+<td>~131 ГБ</td>
 <td>200 ГБ</td>
 <td>48 ГБ</td>
 </tr>
@@ -419,13 +420,17 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 <hr />
 <h2 id="2-раздеть-фото-sdxl-inpaint">2. Раздеть фото (SDXL inpaint)</h2>
 <h3 id="как-работает_1">Как работает</h3>
-<p>Ты закрашиваешь одежду на фото белой кистью — это маска. SDXL (Juggernaut XL v9)
-перерисовывает <strong>только закрашенную зону</strong> в кожу, а лицо, поза и фон остаются из оригинала.
-Получается раздетое фото, которое потом идёт референсом в сценарий 3.</p>
+<ol>
+<li><strong>Авто-маска</strong> (Segformer clothes) находит одежду и сумку на фото.</li>
+<li><strong>Авто-промпт</strong> (Florence-2) описывает тело, позу, свет и фон; одежда из описания убирается.</li>
+<li><strong>ControlNet OpenPose</strong> держит скелет: руки, ноги и наклон тела остаются как на фото.</li>
+<li>SDXL (Juggernaut XL v9) перерисовывает только маску в кожу на разрешении до ~1280 px.</li>
+</ol>
+<p>Лицо, волосы и фон не трогаются. Результат — референс для сценария 3.</p>
 <h3 id="что-нужно_1">Что нужно</h3>
 <ul>
-<li>фото в полный рост (одетое), хорошее разрешение;</li>
-<li>аккуратно закрасить одежду (это делаешь ты, дома, бесплатно).</li>
+<li>фото в полный рост, <strong>≥1024 px</strong> по длинной стороне (чем больше, тем лучше);</li>
+<li>маску можно поправить кистью, но обычно хватает авто-маски.</li>
 </ul>
 <h3 id="установка_1">Установка</h3>
 <p><span class="badge pod">ПОД</span></p>
@@ -433,39 +438,34 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 bash /workspace/Wan2.2-lora/bin/setup.sh --only verify
 </code></pre>
 <h3 id="шаги_1">Шаги</h3>
-<p><span class="badge pc">ПК</span> фото в задание и страница с кистью:</p>
+<p><span class="badge pc">ПК</span> фото в задание:</p>
 <pre><code class="language-bash">mkdir -p ~/wan/ws/jobs/video/p2_test01
 cp ~/wan/photos/girl_v1/full_body.jpg ~/wan/ws/jobs/video/p2_test01/photo.jpg
-cd ~/workspace/github/Wan2.2-lora
-WORKSPACE=~/wan/ws bash bin/undress.sh p2_test01 --prep
 </code></pre>
-<p>Открой <code>~/wan/ws/jobs/video/p2_test01/mask.html</code> в браузере:</p>
-<ul>
-<li><strong>белым</strong> крась одежду, которую убрать;</li>
-<li><strong>ластиком</strong> (чёрным) поправляй;</li>
-<li>«Скачать mask.png» → положи файл в ту же папку.</li>
-</ul>
-<p><span class="badge pod">ПОД</span> залить и перерисовать:</p>
+<p><span class="badge pod">ПОД</span> залить и запустить (авто-маска + авто-промпт + ControlNet):</p>
 <pre><code class="language-bash">rsync -avP --mkpath ~/wan/ws/jobs/video/p2_test01/ pod:/workspace/jobs/video/p2_test01/
-bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --count 4
+bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --auto-mask --auto-prompt --count 4
 </code></pre>
 <p><span class="badge pc">ПК</span> скачать варианты:</p>
 <pre><code class="language-bash">rsync -avP pod:/workspace/jobs/video/p2_test01/undressed.png \
            pod:/workspace/jobs/video/p2_test01/undress/ ~/wan/results/p2_test01/
 </code></pre>
+<h3 id="поправить-маску-вручную">Поправить маску вручную</h3>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --prep --auto-mask
+# скачать mask.html, дорисовать, вернуть mask.png
+bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --count 4
+</code></pre>
 <h3 id="что-смотреть_1">Что смотреть</h3>
 <ul>
-<li><code>undressed_01..04.png</code> — 4 варианта, выбери лучший.</li>
-<li><code>undressed.png</code> — копия первого варианта (её и берёт сценарий 3).</li>
+<li><code>undressed_01..04.png</code> — варианты, выбери лучший.</li>
+<li><code>undressed.png</code> — копия первого (её берёт сценарий 3).</li>
 </ul>
 <h3 id="пропорции-тела">Пропорции тела</h3>
-<p>Тело в видео берётся <strong>с референса</strong>, поэтому менять фигуру нужно на этом этапе:</p>
+<p>Тело в видео берётся <strong>с референса</strong>, поэтому фигуру меняй здесь:</p>
 <ul>
 <li>в промпте: <code>small breasts, slim waist, long legs</code>;</li>
-<li>или закрась/поправь маску и перегенерируй;</li>
-<li>или отредактируй готовый <code>undressed.png</code> в любом редакторе.</li>
+<li>или правь маску/референс и перегенерируй.</li>
 </ul>
-<p>Что на референсе — то и будет в видео.</p>
 <h3 id="флаги_1">Флаги</h3>
 <div class="table-wrap"><table>
 <thead>
@@ -477,13 +477,43 @@ bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --count 4
 </thead>
 <tbody>
 <tr>
+<td><code>--auto-mask</code></td>
+<td>выкл.</td>
+<td>маска одежды Segformer</td>
+</tr>
+<tr>
+<td><code>--auto-prompt</code></td>
+<td>выкл.</td>
+<td>промпт из фото Florence-2</td>
+</tr>
+<tr>
+<td><code>--no-controlnet</code></td>
+<td>ControlNet вкл.</td>
+<td>отключить контроль позы</td>
+</tr>
+<tr>
+<td><code>--controlnet-strength</code></td>
+<td>0.7</td>
+<td>сила ControlNet</td>
+</tr>
+<tr>
+<td><code>--long-side</code></td>
+<td>1280</td>
+<td>разрешение inpaint</td>
+</tr>
+<tr>
+<td><code>--dilate</code></td>
+<td>8</td>
+<td>расширить авто-маску, px</td>
+</tr>
+<tr>
 <td><code>--count</code></td>
 <td>4</td>
 <td>сколько вариантов</td>
 </tr>
 <tr>
 <td><code>--prompt</code></td>
-<td><code>nude, natural body, bare skin…</code></td>
+<td>авто/стандартный</td>
 <td>что рисовать в маске</td>
 </tr>
 <tr>
@@ -494,7 +524,7 @@ bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --count 4
 <tr>
 <td><code>--grow</code></td>
 <td>6</td>
-<td>расширить маску на N px (захватить края одежды)</td>
+<td>расширить маску в inpaint, px</td>
 </tr>
 <tr>
 <td><code>--seed</code> / <code>--denoise</code></td>
@@ -510,14 +540,14 @@ bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --count 4
 </table></div>
 <h3 id="если-что-то-не-так_1">Если что-то не так</h3>
 <ul>
-<li><strong>Остались куски одежды</strong> — закрась шире, <code>--grow 10</code>, другой seed.</li>
-<li><strong>Кривая анатомия</strong> — смотри 4 варианта, бери лучший; сложные позы (руки поверх тела)
-  требуют 2–3 попыток.</li>
-<li><strong>Изменилось лицо</strong> — не закрашивай лицо; если закрасил, сотри ластиком.</li>
-<li><strong>Мало места у краёв</strong> — маска должна заходить на 5–10 px за одежду.</li>
+<li><strong>Остались рукава/сумка</strong> — проверь маску: <code>--dilate 12</code>, дорисуй кистью.</li>
+<li><strong>Уехала поза</strong> — ControlNet выключен? Не ставь <code>--no-controlnet</code>; сила 0.7–0.9.</li>
+<li><strong>Кривая анатомия</strong> — больше вариантов (<code>--count 8</code>), другой seed, шаги 35–40.</li>
+<li><strong>Изменилось лицо</strong> — лицо не должно быть в маске; сотри его ластиком.</li>
+<li><strong>Мелко/мыльно</strong> — фото низкого разрешения; нужно ≥1024 px.</li>
 </ul>
 <h3 id="время-и-деньги">Время и деньги</h3>
-<p>~1–2 мин на 4 варианта, <strong>~$0.05–0.1</strong>. Можно гонять сколько угодно, пока под жив.</p>
+<p>~3–5 мин на 4 варианта, <strong>~$0.1–0.2</strong>. Можно гонять сколько угодно, пока под жив.</p>
 <hr />
 <h2 id="3-раздеть-в-видео-wan-22-animate">3. Раздеть в видео (Wan 2.2 Animate)</h2>
 <h3 id="как-работает_2">Как работает</h3>

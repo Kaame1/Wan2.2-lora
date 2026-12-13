@@ -45,12 +45,12 @@ STAGES: dict[str, dict] = {
     },
     "photo": {
         "title": "Раздеть фото (SDXL inpaint)",
-        "size_gb": 16,
+        "size_gb": 23,
         "install": ["bash", "bin/setup.sh", "--undress-only"],
     },
     "video": {
         "title": "Раздеть в видео (Wan Animate)",
-        "size_gb": 37,
+        "size_gb": 43,
         "install": ["bash", "bin/setup.sh", "--animate-only"],
     },
 }
@@ -97,13 +97,21 @@ PIPELINES: list[dict] = [
             {"name": "photo", "type": "image", "required": True, "label": "Фото в полный рост"},
         ],
         "options": [
+            {"name": "auto_mask", "type": "bool", "default": True,
+             "label": "Авто-маска одежды (Segformer)"},
+            {"name": "auto_prompt", "type": "bool", "default": True,
+             "label": "Авто-промпт по фото (Florence-2)"},
+            {"name": "controlnet", "type": "bool", "default": True,
+             "label": "ControlNet позы (сохранять положение тела)"},
+            {"name": "long_side", "type": "int", "default": 1280, "label": "Разрешение, длинная сторона"},
+            {"name": "dilate", "type": "int", "default": 8, "label": "Расширить авто-маску, px"},
             {"name": "count", "type": "int", "default": 4, "label": "Вариантов"},
             {"name": "seed", "type": "int", "default": 42, "label": "Seed"},
             {"name": "steps", "type": "int", "default": 30, "label": "Шаги"},
             {"name": "cfg", "type": "float", "default": 7.0, "label": "CFG"},
-            {"name": "grow", "type": "int", "default": 6, "label": "Расширить маску, px"},
+            {"name": "grow", "type": "int", "default": 6, "label": "Расширить маску в inpaint, px"},
             {"name": "prompt", "type": "text", "default": "",
-             "label": "Промпт (пусто = стандартный)"},
+             "label": "Промпт (пусто = авто/стандартный)"},
         ],
         "picker": "mask",
         "outputs": [
@@ -178,15 +186,17 @@ def installed(stage_id: str) -> bool:
     if stage_id == "face":
         models = WS / "facefusion" / ".assets" / "models"
         return _have(VENVS / "facefusion" / "bin" / "python") and models.is_dir() and any(models.iterdir())
-    if stage_id == "photo":
-        return _have(
+    if stage_id in ("photo", "video"):
+        common = _have(
             VENVS / "comfyui" / "bin" / "python",
             MODELS / "checkpoints" / "juggernautXL_v9.safetensors",
+            MODELS / "controlnet" / "openpose_sdxl.safetensors",
+            MODELS / "hf" / "segformer_clothes" / "model.safetensors",
+            MODELS / "hf" / "florence2_base" / "model.safetensors",
         )
-    if stage_id == "video":
-        return _have(
-            VENVS / "comfyui" / "bin" / "python",
-            MODELS / "checkpoints" / "juggernautXL_v9.safetensors",
+        if stage_id == "photo":
+            return common
+        return common and _have(
             MODELS / "diffusion_models" / "wan2.2_animate_14B_int8_convrot.safetensors",
             MODELS / "text_encoders" / "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
             MODELS / "vae" / "wan_2.1_vae.safetensors",
@@ -206,7 +216,10 @@ def prep(pipeline_id: str, job: dict) -> list[str] | None:
 
     if pipeline_id == "photo_undress":
         _link_input(job["inputs"]["photo"], job_dir, "photo")
-        return ["bash", "bin/undress.sh", job["id"], "--prep"]
+        argv = ["bash", "bin/undress.sh", job["id"], "--prep"]
+        if params.get("auto_mask", True):
+            argv += ["--auto-mask", "--dilate", str(max(0, int(params.get("dilate", 8))))]
+        return argv
 
     if pipeline_id == "video_undress":
         _link_input(job["inputs"]["clip"], job_dir, "clip")
@@ -247,7 +260,16 @@ def run(pipeline_id: str, job: dict, points: list[dict], mask_path: str | None) 
                 "--seed", str(int(params.get("seed", 42))),
                 "--steps", str(max(1, int(params.get("steps", 30)))),
                 "--cfg", str(float(params.get("cfg", 7.0))),
-                "--grow", str(max(0, int(params.get("grow", 6))))]
+                "--grow", str(max(0, int(params.get("grow", 6)))),
+                "--long-side", str(max(512, int(params.get("long_side", 1280))))]
+        if params.get("auto_mask", True):
+            argv += ["--auto-mask", "--dilate", str(max(0, int(params.get("dilate", 8))))]
+        if params.get("auto_prompt", True):
+            argv += ["--auto-prompt"]
+        if params.get("controlnet", True):
+            argv += ["--controlnet-strength", str(float(params.get("controlnet_strength", 0.7)))]
+        else:
+            argv += ["--no-controlnet"]
         prompt = str(params.get("prompt") or "").strip()
         if prompt:
             argv += ["--prompt", prompt]

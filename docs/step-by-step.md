@@ -158,13 +158,13 @@ rsync -avP pod:/workspace/jobs/video/test01/face_out.mp4 pod:/workspace/jobs/vid
 
 ## Раздеть фото (референс)
 
-Установка: `bash bin/setup.sh --undress-only` (только SDXL, ~16 ГБ). Для видео потом нужен `--animate-only` (~37 ГБ).
+Установка: `bash bin/setup.sh --undress-only` (только SDXL, ~23 ГБ). Для видео потом нужен `--animate-only` (~43 ГБ).
 ```bash
-# [ПК] photo.jpg в папке задания, затем:
-bash bin/undress.sh test01 --prep          # открыть mask.html, закрасить одежду, скачать mask.png
+# [ПК] photo.jpg в папке задания
 rsync -avP --mkpath ~/wan/ws/jobs/video/test01/ pod:/workspace/jobs/video/test01/
-# [ПОД]
-bash /workspace/Wan2.2-lora/bin/undress.sh test01 --count 4   # -> undressed.png
+# [ПОД] авто-маска + авто-промпт + ControlNet позы
+bash /workspace/Wan2.2-lora/bin/undress.sh test01 --auto-mask --auto-prompt --count 4
+# при желании поправить маску: bash bin/undress.sh test01 --prep --auto-mask, открыть mask.html, дорисовать
 bash /workspace/Wan2.2-lora/bin/make_video.sh test01 --point 412,230 --ref /workspace/jobs/video/test01/undressed.png
 ```
 

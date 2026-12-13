@@ -5,13 +5,13 @@
 #
 # Usage:
 #   bash bin/setup.sh                  full setup (train + animate + inpaint + face), or a quick re-check
-#   bash bin/setup.sh --stage STAGE    face (~3 GB) | photo (~16 GB) | video (~37 GB) | full (~125 GB)
+#   bash bin/setup.sh --stage STAGE    face (~3 GB) | photo (~23 GB) | video (~43 GB) | full (~131 GB)
 #   bash bin/setup.sh --face-only      alias for --stage face
 #   bash bin/setup.sh --undress-only   alias for --stage photo
 #   bash bin/setup.sh --animate-only   alias for --stage video
 #   bash bin/setup.sh --no-models      software only, skip model downloads
 #   bash bin/setup.sh --verify         also run deep checks (CUDA, ComfyUI node imports)
-#   bash bin/setup.sh --only STEP      one step: system|uv|python|musubi|comfyui|facefusion|models|verify
+#   bash bin/setup.sh --only STEP      one step: system|uv|python|musubi|comfyui|facefusion|models|aux|verify
 #
 # Env: WORKSPACE (default /workspace), HF_TOKEN (optional, raises download limits).
 set -euo pipefail
@@ -253,6 +253,30 @@ step_facefusion() {
   fi
 }
 
+step_aux() {
+  # Small HF repos used by bin/clothes_mask.py and bin/describe.py (photo undress helpers).
+  local seg="$MODELS_DIR/hf/segformer_clothes" flo="$MODELS_DIR/hf/florence2_base"
+  if ((DO_MODELS)); then
+    if [[ ! -f "$seg/model.safetensors" ]]; then
+      log "aux: segformer clothes (~110 MB)"
+      mkdir -p "$seg"
+      hf_cli download "$AUX_SEGFORMER_REPO" --include config.json preprocessor_config.json model.safetensors \
+        --local-dir "$seg" >/dev/null
+    fi
+    if [[ ! -f "$flo/model.safetensors" ]]; then
+      log "aux: Florence-2-base (~460 MB)"
+      mkdir -p "$flo"
+      hf_cli download "$AUX_FLORENCE_REPO" --include config.json preprocessor_config.json \
+        configuration_florence2.py modeling_florence2.py processing_florence2.py tokenizer.json \
+        tokenizer_config.json vocab.json model.safetensors --local-dir "$flo" >/dev/null
+    fi
+  fi
+  if [[ -x "$COMFY_VENV/bin/python" ]]; then
+    uv pip install --quiet --python "$COMFY_VENV/bin/python" timm einops sentencepiece
+  fi
+  ok "aux models (segformer, florence2)"
+}
+
 MISSING=()
 MISSING_BYTES=0
 TOTAL_BYTES=0
@@ -386,8 +410,8 @@ step_preflight
 
 if [[ -n "$ONLY" ]]; then
   case "$ONLY" in
-    system|uv|python|musubi|comfyui|facefusion|models|verify) ;;
-    *) die "unknown step: $ONLY (system|uv|python|musubi|comfyui|facefusion|models|verify)" ;;
+    system|uv|python|musubi|comfyui|facefusion|models|aux|verify) ;;
+    *) die "unknown step: $ONLY (system|uv|python|musubi|comfyui|facefusion|models|aux|verify)" ;;
   esac
   if [[ "$ONLY" != system && "$ONLY" != uv ]] && ! command -v uv >/dev/null 2>&1; then
     die "uv is not installed yet: run the full bin/setup.sh first"
@@ -411,6 +435,9 @@ if ((WANT_MODELS && DO_MODELS)); then
   step_models
 elif ((WANT_MODELS)); then
   log "models: skipped (--no-models)"
+fi
+if ((WANT_COMFY)); then
+  step_aux
 fi
 if ((DO_VERIFY || FIRST_RUN || PIP_RAN)); then
   step_verify

@@ -37,4 +37,9 @@ COMFY_NODES=(
   "ComfyUI-segment-anything-2|https://github.com/kijai/ComfyUI-segment-anything-2.git|0c35fff5f382803e2310103357b5e985f5437f32"
   "ComfyUI-WanAnimatePreprocess|https://github.com/kijai/ComfyUI-WanAnimatePreprocess.git|0e0b6a2a555625acf4d4aefb780e27d06937132f"
   "ComfyUI-VideoHelperSuite|https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git|4d907bee61e92c2e65af3bd6383a4e4d356126d1"
+  "ComfyUI-ControlNet-Aux|https://github.com/Fannovel16/comfyui_controlnet_aux.git|c2655d2970d810d8a3d71deed204cdf416b66132"
 )
+
+# Small HF repos for the photo-undress helpers (bin/clothes_mask.py, bin/describe.py).
+AUX_SEGFORMER_REPO=mattmdjaga/segformer_b2_clothes
+AUX_FLORENCE_REPO=microsoft/Florence-2-base

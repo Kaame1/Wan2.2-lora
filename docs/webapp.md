@@ -186,8 +186,10 @@ Swagger с CDN).
 | id | Этап | Входы | Разметка | Выход |
 |---|---|---|---|---|
 | `face_swap` | `face` | видео + 1–3 фото лица | — | `face_out.mp4`, `face_compare.mp4`, `face_check.png` |
-| `photo_undress` | `photo` | фото в полный рост | маска одежды | `undressed.png` + варианты в `undress/` |
+| `photo_undress` | `photo` | фото в полный рост | маска одежды (авто + кисть) | `undressed.png` + варианты в `undress/` |
 | `video_undress` | `video` | видео + раздетый референс | точка на человеке | `out.mp4`, `compare.mp4`, `check_*.png` |
+
+У `photo_undress` по умолчанию включены авто-маска (Segformer), авто-промпт (Florence-2) и ControlNet позы; маску можно поправить кистью.
 
 Этапы ставятся кнопкой «Установить» (это те же `setup.sh --face-only` / `--undress-only` /
 `--animate-only`). LoRA для сценариев не обязательна; для `video_undress` её можно указать
