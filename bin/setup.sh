@@ -250,6 +250,14 @@ step_facefusion() {
         || warn "FaceFusion model download failed; it will retry on the first face_swap.sh run"
     fi
     ok "FaceFusion models"
+    local yunet="$MODELS_DIR/detection/face_detection_yunet_2023mar.onnx"
+    if [[ ! -f "$yunet" ]]; then
+      log "FaceFusion: YuNet face detector (~230 KB)"
+      mkdir -p "$(dirname "$yunet")"
+      curl -fsSL -o "$yunet" \
+        "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
+    fi
+    ok "YuNet face detector"
   fi
 }
 

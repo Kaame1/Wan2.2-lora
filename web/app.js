@@ -925,6 +925,13 @@ function dropZone(inp, ui) {
     W.files[inp.name] = files;
     invalidatePrep();
     render();
+    scheduleAutoPrepare();
+  }
+
+  function thumb(src, isVideo) {
+    return isVideo
+      ? h('video', { src, muted: '', preload: 'metadata', class: 'thumb' })
+      : h('img', { src, class: 'thumb', alt: '' });
   }
 
   function render() {
@@ -932,7 +939,11 @@ function dropZone(inp, ui) {
     const remote = W.remote[inp.name] || [];
     list.replaceChildren();
     if (local.length) {
-      local.slice(0, 8).forEach((f) => list.append(h('li', { title: f.name }, `${f.name} · ${fmtBytes(f.size)}`)));
+      local.slice(0, 8).forEach((f) => {
+        const isVideo = inp.type === 'video' || (f.type || '').startsWith('video/');
+        list.append(h('li', { title: f.name }, thumb(URL.createObjectURL(f), isVideo),
+          h('span', {}, `${f.name} · ${fmtBytes(f.size)}`)));
+      });
       if (local.length > 8) list.append(h('li', { class: 'more' }, `… и ещё ${local.length - 8}`));
       const total = local.reduce((sum, f) => sum + f.size, 0);
       list.append(h('li', { class: 'more' }, `Выбрано: ${local.length} · ${fmtBytes(total)} `,
@@ -941,8 +952,13 @@ function dropZone(inp, ui) {
           onclick: (e) => { e.stopPropagation(); if (W.busy) return; delete W.files[inp.name]; invalidatePrep(); render(); },
         }, 'Убрать')));
     } else if (remote.length) {
-      const names = remote.length > 3 ? `${remote.length} файлов` : remote.join(', ');
-      list.append(h('li', { class: 'more' }, `Уже на сервере: ${names}`));
+      remote.slice(0, 8).forEach((rel) => {
+        const path = rel.includes('/') ? rel : (inp.type === 'images' ? `inputs/${inp.name}/${rel}` : `inputs/${rel}`);
+        const isVideo = inp.type === 'video' || /\.(mp4|mov|webm|mkv|avi)$/i.test(rel);
+        list.append(h('li', { title: rel }, thumb(`/files/${enc(W.jobId)}/${path}`, isVideo),
+          h('span', {}, rel.split('/').pop())));
+      });
+      if (remote.length > 8) list.append(h('li', { class: 'more' }, `… и ещё ${remote.length - 8}`));
     }
   }
 
@@ -1034,6 +1050,20 @@ async function prepRequest(jobId) {
       return { ok: false, state: s.state, error: s.error };
     }
   }
+}
+
+let autoPrepareTimer = null;
+/** After files are picked, upload + prepare automatically once all required inputs exist. */
+function scheduleAutoPrepare() {
+  clearTimeout(autoPrepareTimer);
+  autoPrepareTimer = setTimeout(() => {
+    if (W.busy || W.prepPending) return;
+    const p = pipelineById(W.pipelineId);
+    if (!p) return;
+    const ready = p.inputs.every((inp) => !inp.required
+      || (W.files[inp.name] || []).length || (W.remote[inp.name] || []).length);
+    if (ready) doPrepare();
+  }, 600);
 }
 
 async function doPrepare() {

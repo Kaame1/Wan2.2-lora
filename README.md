@@ -155,6 +155,7 @@ rsync -avP pod:/workspace/jobs/video/test01/face_out.mp4 pod:/workspace/jobs/vid
 | `--target FILE` | `clip.*` в папке | ролик |
 | `--hq` / `--fast` | — | 512 boost + `gpen_bfr_512` / `inswapper_128` + `gfpgan_1.4` |
 | `--face-position N` | 0 | какое лицо на опорном кадре (0 = самое крупное) |
+| `--reference-frame N` | 0 | номер опорного кадра |
 | `--selector` | `reference` | `reference` (одно лицо), `one`, `many` (все) |
 | `--start` / `--max-seconds` | 0 / 0 | вырезать кусок (0 — весь ролик) |
 | `--scale` | 1.0 | масштаб выхода (1.0 — как в оригинале) |
@@ -162,6 +163,10 @@ rsync -avP pod:/workspace/jobs/video/test01/face_out.mp4 pod:/workspace/jobs/vid
 | `--queue FILE` / `--dry-run` | | очередь заданий / только показать команду |
 
 Выход: `face_out.mp4` (со звуком), `face_compare.mp4` (до/после), `face_check.png` (первый кадр).
+
+В **веб-панели** для этого сценария приложение само делает контактный лист из 9 кадров, находит
+лица (YuNet) и даёт кликнуть нужное — в любом кадре. Если фото лица меньше 512 px, в логе
+подготовки будет предупреждение о низком разрешении.
 
 ## Раздеть фото (референс для Animate)
 

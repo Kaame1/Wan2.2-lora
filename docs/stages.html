@@ -97,6 +97,7 @@ html { scroll-behavior: smooth; }
 <li><a href="#что-смотреть">Что смотреть</a></li>
 <li><a href="#полный-ролик">Полный ролик</a></li>
 <li><a href="#несколько-людей-в-кадре">Несколько людей в кадре</a></li>
+<li><a href="#проверка-фото">Проверка фото</a></li>
 <li><a href="#флаги">Флаги</a></li>
 <li><a href="#если-что-то-не-так">Если что-то не так</a></li>
 <li><a href="#время-и-деньги-a40">Время и деньги (A40)</a></li>
@@ -313,11 +314,16 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 </code></pre>
 <p>Или конкретный кусок: <code>--start 10 --max-seconds 55</code>.</p>
 <h3 id="несколько-людей-в-кадре">Несколько людей в кадре</h3>
-<p>По умолчанию берётся <strong>самое крупное лицо</strong> на опорном кадре. Если заменило не того:</p>
+<p>В <strong>веб-панели</strong> приложение само вырезает 9 кадров, находит на них лица и показывает контактный
+лист: кликни по нужному лицу — оно и будет заменено, в любом кадре.</p>
+<p>Вручную (CLI) лицо задаётся позицией на опорном кадре:</p>
 <pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
-  --source source1.jpg --hq --max-seconds 5 --face-position 1
+  --source source1.jpg --hq --max-seconds 5 --reference-frame 0 --face-position 1
 </code></pre>
-<p><code>0</code> — самое крупное, <code>1</code> — второе, <code>2</code> — третье. Каждый прогон ~2–3 мин, ~$0.02.</p>
+<p><code>--face-position 0</code> — самое крупное, <code>1</code> — второе; <code>--reference-frame</code> — номер кадра.</p>
+<h3 id="проверка-фото">Проверка фото</h3>
+<p>Если фото лица меньше 512 px по длинной стороне, в логе подготовки будет предупреждение
+«source photo … is small». Бери фото крупнее — иначе лицо в результате будет мыльным.</p>
 <h3 id="флаги">Флаги</h3>
 <div class="table-wrap"><table>
 <thead>

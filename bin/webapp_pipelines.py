@@ -24,6 +24,7 @@ run(pipeline_id, job, points, mask_path) -> argv
 outputs(pipeline_id, job) -> [names relative to job["dir"] that exist]
 pick_frame(pipeline_id, job) -> name relative to job["dir"] | None
 """
+import json
 import os
 import shutil
 from pathlib import Path
@@ -75,16 +76,15 @@ PIPELINES: list[dict] = [
             {"name": "max_seconds", "type": "int", "default": 0,
              "label": "Секунд (0 = весь ролик)"},
             {"name": "start", "type": "int", "default": 0, "label": "Начать с секунды"},
-            {"name": "face_position", "type": "int", "default": 0,
-             "label": "Позиция лица (0 = крупнейшее на кадре 0)"},
             {"name": "selector", "type": "text", "default": "reference", "label": "Режим лиц",
              "choices": ["reference", "one", "many"]},
         ],
-        "picker": "none",
+        "picker": "point",
         "outputs": [
             {"name": "face_out.mp4", "type": "video"},
             {"name": "face_compare.mp4", "type": "video"},
             {"name": "face_check.png", "type": "image"},
+            {"name": "face_sheet.jpg", "type": "image"},
         ],
     },
     {
@@ -182,10 +182,14 @@ def _link_input(src: str, job_dir: Path, base: str) -> Path:
 # ---------------------------------------------------------------------------
 
 
+YUNET = MODELS / "detection" / "face_detection_yunet_2023mar.onnx"
+
+
 def installed(stage_id: str) -> bool:
     if stage_id == "face":
         models = WS / "facefusion" / ".assets" / "models"
-        return _have(VENVS / "facefusion" / "bin" / "python") and models.is_dir() and any(models.iterdir())
+        return (_have(VENVS / "facefusion" / "bin" / "python", YUNET)
+                and models.is_dir() and any(models.iterdir()))
     if stage_id in ("photo", "video"):
         common = _have(
             VENVS / "comfyui" / "bin" / "python",
@@ -212,7 +216,15 @@ def prep(pipeline_id: str, job: dict) -> list[str] | None:
     params = job["params"]
 
     if pipeline_id == "face_swap":
-        return None  # the run command takes absolute paths
+        # Trim once, sample frames and detect faces into face_sheet.jpg + faces.json.
+        argv = [str(VENVS / "facefusion" / "bin" / "python"), "bin/face_sheet.py",
+                "--video", job["inputs"]["clip"], "--out-dir", job["dir"],
+                "--model", str(YUNET),
+                "--count", "9",
+                "--start", str(max(0, int(params.get("start", 0)))),
+                "--max-seconds", str(max(0, int(params.get("max_seconds", 0)))),
+                "--sources", *job["inputs"].get("sources", [])]
+        return argv
 
     if pipeline_id == "photo_undress":
         _link_input(job["inputs"]["photo"], job_dir, "photo")
@@ -234,6 +246,25 @@ def prep(pipeline_id: str, job: dict) -> list[str] | None:
     raise ValueError(f"unknown pipeline: {pipeline_id}")
 
 
+def _pick_face(job_dir: Path, points: list[dict]) -> tuple[int, int, str]:
+    """Map the clicked point on the contact sheet to (frame index, face position, target video)."""
+    data = json.loads((job_dir / "faces.json").read_text(encoding="utf-8"))
+    candidates = []
+    for frame in data.get("frames", []):
+        for face in frame.get("faces", []):
+            x, y, w, h = face["sheet_box"]
+            candidates.append((x + w / 2, y + h / 2, frame["index"], face["pos"]))
+    if not candidates:
+        raise ValueError("на кадрах не найдено ни одного лица")
+    positives = [p for p in points if not p.get("neg")]
+    if positives:
+        px, py = float(positives[0]["x"]), float(positives[0]["y"])
+        best = min(candidates, key=lambda c: (c[0] - px) ** 2 + (c[1] - py) ** 2)
+    else:
+        best = candidates[0]
+    return best[2], best[3], data["target"]
+
+
 def run(pipeline_id: str, job: dict, points: list[dict], mask_path: str | None) -> list[str]:
     params = job["params"]
 
@@ -241,15 +272,13 @@ def run(pipeline_id: str, job: dict, points: list[dict], mask_path: str | None) 
         sources = job["inputs"].get("sources") or []
         if not sources:
             raise ValueError("загрузите хотя бы одно фото лица")
+        frame_index, face_pos, target = _pick_face(Path(job["dir"]), points)
         argv = ["bash", "bin/face_swap.sh", job["id"],
-                "--target", job["inputs"]["clip"],
+                "--target", target,
                 "--source", *sources,
                 "--selector", str(params.get("selector", "reference")),
-                "--face-position", str(int(params.get("face_position", 0)))]
-        if int(params.get("start", 0)) > 0:
-            argv += ["--start", str(int(params["start"]))]
-        if int(params.get("max_seconds", 0)) > 0:
-            argv += ["--max-seconds", str(int(params["max_seconds"]))]
+                "--face-position", str(face_pos),
+                "--reference-frame", str(frame_index)]
         if params.get("hq"):
             argv += ["--hq"]
         return argv
@@ -303,7 +332,7 @@ def run(pipeline_id: str, job: dict, points: list[dict], mask_path: str | None) 
 def outputs(pipeline_id: str, job: dict) -> list[str]:
     job_dir = Path(job["dir"])
     names = {
-        "face_swap": ["face_out.mp4", "face_compare.mp4", "face_check.png"],
+        "face_swap": ["face_out.mp4", "face_compare.mp4", "face_check.png", "face_sheet.jpg"],
         "photo_undress": ["undressed.png", "undress"],
         "video_undress": ["out.mp4", "compare.mp4", "check_mask.png", "check_pose.png",
                           "check_face.png", "ref.png"],
@@ -313,6 +342,9 @@ def outputs(pipeline_id: str, job: dict) -> list[str]:
 
 def pick_frame(pipeline_id: str, job: dict) -> str | None:
     job_dir = Path(job["dir"])
+    if pipeline_id == "face_swap":
+        if (job_dir / "face_sheet.jpg").is_file():
+            return "face_sheet.jpg"
     if pipeline_id == "photo_undress":
         for path in sorted(job_dir.glob("photo.*")):
             return path.name
