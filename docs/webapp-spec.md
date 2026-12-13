@@ -1,4 +1,4 @@
-# Web app spec (for Claude)
+# Web app spec — generic media job runner (for Claude)
 
 > **How to use this file.** Give this file to Claude and say:
 > «Read this spec, create a folder `webapp-build/` and build everything inside it. Do not touch
@@ -9,17 +9,17 @@
 ## 1. Goal
 
 A small self-hosted web app that runs **on a RunPod GPU pod** and lets one user run heavy
-image/video jobs from a browser: pick a scenario, install its dependencies, upload files,
+media-processing jobs from a browser: pick a pipeline, install its dependencies, upload files,
 prepare, run, watch progress, and download results.
 
-The app is a **generic job runner**. It knows nothing about face swapping, undressing, Wan,
-FaceFusion or any adult content. All scenario logic lives in `bin/webapp_pipelines.py`
-(written by another engineer). You build the shell and call that module through a fixed
-interface.
+Typical pipelines this panel is used for: text-to-video and image-to-video generation with
+Wan 2.2, LoRA training on a dataset, upscaling, frame interpolation, and similar batch media
+work. The app is a **generic job runner**: it does not know what a pipeline does. All pipeline
+definitions and commands live in `bin/webapp_pipelines.py`, written by another engineer.
 
 ## 2. Hard rules
 
-- **Do not** implement any image/video processing, prompts, models, or NSFW logic.
+- **Do not** implement any image/video processing, prompts, models, or pipeline logic.
 - **Do not** modify existing `bin/*.sh`, `config/*`, `docs/*`.
 - **Do not** hardcode scenarios. Everything comes from `webapp_pipelines.STAGES/PIPELINES`.
 - Work only inside a new folder `webapp-build/` at the repo root, mirroring repo paths:
@@ -63,7 +63,7 @@ STAGES: dict[str, dict] = {}
 # id -> {
 #   "title": str,
 #   "size_gb": float,
-#   "install": list[str],          # argv, e.g. ["bash","bin/setup.sh","--face-only"]
+#   "install": list[str],          # argv, e.g. ["bash","bin/setup.sh","--stage","photo"]
 # }
 
 PIPELINES: list[dict] = []
@@ -90,14 +90,14 @@ def pick_frame(pipeline_id: str, job: dict) -> str | None: ...
 ```
 
 - `job` = `{"id": str, "dir": str, "inputs": dict, "params": dict}`.
-  - `dir` is the script job dir: `/workspace/jobs/video/<id>`.
+  - `dir` is the job dir: `/workspace/jobs/video/<id>`.
   - `inputs` maps input name to a path (single file) or a list of paths (`images`).
-    Example: `{"clip": ".../inputs/clip.mp4", "sources": [".../inputs/sources/0.jpg", ...]}`.
+    Example: `{"clip": ".../inputs/clip.mp4", "frames": [".../inputs/frames/0.jpg", ...]}`.
   - `params` maps option name to value (already cast to the option type).
-- `points` = `[{"x": int, "y": int, "neg": bool}]` (image pixels, from the picker).
+- `points` = `[{"x": int, "y": int, "neg": bool}]` (image pixels, from the picker; may be empty).
 - `mask_path` = absolute path to `mask.png` or `None`.
-- `prep()` / `run()` return an **argv list** (e.g. `["bash","bin/face_swap.sh","job1",...]`) or
-  `None` (nothing to run). The app executes it with `cwd=repo`, `env` inherited + `WORKSPACE`.
+- `prep()` / `run()` return an **argv list** (e.g. `["bash","bin/some_pipeline.sh","job1",...]`)
+  or `None` (nothing to run). The app executes it with `cwd=repo`, `env` inherited + `WORKSPACE`.
 - `outputs()` returns **file names relative to `job["dir"]`** that exist.
 - `pick_frame()` returns a **file name relative to `job["dir"]`** to show in the picker/mask UI,
   or `None`.
@@ -112,18 +112,18 @@ Use the **same job dir as the shell scripts**: `/workspace/jobs/video/<job_id>/`
 /workspace/jobs/video/<job_id>/
 ├── inputs/
 │   ├── clip.mp4
-│   ├── sources/0.jpg 1.jpg …     # for type "images"
-│   ├── ref.png                   # for type "image"
+│   ├── frames/0.jpg 1.jpg …       # for type "images"
+│   ├── ref.png                    # for type "image"
 │   └── photo.jpg
 ├── logs/
-│   ├── install.log               # install jobs
+│   ├── install.log                # install jobs
 │   ├── prep.log
 │   └── run.log
-├── out/                          # optional: copy final outputs here
-├── points.json                   # saved by POST /points
-├── mask.png                      # saved by POST /mask
-├── app.json                      # app metadata (see §7)
-└── …                             # script outputs (face_out.mp4, out.mp4, undressed.png …)
+├── out/                           # optional: copy final outputs here
+├── points.json                    # saved by POST /points
+├── mask.png                       # saved by POST /mask
+├── app.json                       # app metadata (see §7)
+└── …                              # script outputs
 ```
 
 - Uploads: `video`/`image` → `inputs/<name>.<ext>`; `images` → `inputs/<name>/<index>.<ext>`
@@ -139,9 +139,9 @@ Use the **same job dir as the shell scripts**: `/workspace/jobs/video/<job_id>/`
 {
   "id": "20261213-120000-ab12",
   "kind": "run",                 // "run" | "install"
-  "pipeline_id": "face_swap",    // null for install
-  "stage": "face",               // for install jobs
-  "title": "Только лицо",
+  "pipeline_id": "upscale_video",// null for install
+  "stage": "upscale",            // for install jobs
+  "title": "Апскейл видео",
   "state": "created",
   "error": null,
   "params": {},
@@ -209,13 +209,13 @@ Single page, top navigation. Sections:
    outputs (video player / image gallery), «Скачать всё» (zip), «Отмена».
 5. **Header** — GPU name, free disk on `/workspace`, «Terminate pod».
 
-Point picker:
+Point picker (generic, for pipelines that need coordinates):
 - show the frame image;
 - click = green dot (positive), Shift+click = red dot (negative);
 - «Очистить», «Готово»;
 - coordinates in **image pixels** (scale by `naturalWidth / clientWidth`).
 
-Mask painter:
+Mask painter (generic, for pipelines that need a mask):
 - show the image; brush size slider; eraser toggle; «Очистить»;
 - export PNG at **natural resolution**, black background, white strokes;
 - «Сохранить маску» uploads it.
@@ -229,8 +229,7 @@ Empty states: «Нет сценариев» / «Нет заданий». Mobile-
 - One worker thread consumes a queue; only one job runs at a time (install or run).
 - Cancel: `os.killpg(os.getpgid(pid), SIGTERM)`, then `SIGKILL` after 10 s; state `canceled`.
 - On non-zero exit: state `failed`, store the last ~50 log lines in `error`.
-- After a run job succeeds: call `outputs()`, copy/link them to `out/` if you want, and expose
-  them. (Copying is optional; serving from `dir` is fine.)
+- After a run job succeeds: call `outputs()` and expose them.
 - On startup: mark jobs stuck in `running`/`prepped` as `failed` (“server restarted”).
 
 ## 11. Auth
@@ -274,7 +273,7 @@ Print (before exec) a hint: expose HTTP port 8000 on RunPod and open the proxy U
 - Static: mount `web/` at `/static`, `GET /` returns `web/index.html`.
 - Repo root = `Path(__file__).resolve().parent.parent`.
 - Job base = `Path(os.environ.get("WORKSPACE","/workspace"))/"jobs"/"video"`.
-- Import `webapp_pipelines`; never import it lazily per request (module reload not needed).
+- Import `webapp_pipelines`; do not reload it per request.
 - Validate `pipeline_id`, input names, option types against `PIPELINES`.
 - Cast option values to their type; reject unknown options.
 - Never trust client paths: resolve inside `job["dir"]` and check it stays inside.
@@ -315,6 +314,37 @@ def pick_frame(pipeline_id: str, job: dict) -> str | None:
     return None
 ```
 
+### Example pipeline entries (illustrative only — the integrator writes the real ones)
+
+```python
+STAGES = {
+    "upscale": {"title": "Апскейл", "size_gb": 2, "install": ["bash", "bin/setup.sh", "--stage", "upscale"]},
+}
+
+PIPELINES = [
+    {
+        "id": "upscale_video",
+        "title": "Апскейл видео",
+        "description": "Увеличить разрешение ролика.",
+        "stage": "upscale",
+        "inputs": [{"name": "clip", "type": "video", "required": True, "label": "Видео"}],
+        "options": [{"name": "scale", "type": "int", "default": 2, "label": "Масштаб"}],
+        "picker": "none",
+        "outputs": [{"name": "out.mp4", "type": "video"}],
+    },
+    {
+        "id": "interpolate",
+        "title": "Интерполяция кадров",
+        "description": "Повысить FPS.",
+        "stage": "interpolate",
+        "inputs": [{"name": "clip", "type": "video", "required": True, "label": "Видео"}],
+        "options": [{"name": "fps", "type": "int", "default": 60, "label": "FPS"}],
+        "picker": "none",
+        "outputs": [{"name": "out.mp4", "type": "video"}],
+    },
+]
+```
+
 ## 16. Acceptance checklist
 
 - [ ] `bash bin/webapp.sh` starts on `0.0.0.0:8000` and prints the URL hint.
@@ -327,7 +357,7 @@ def pick_frame(pipeline_id: str, job: dict) -> str | None:
 - [ ] Cancel stops the process.
 - [ ] Refresh the page keeps jobs (loaded from disk).
 - [ ] Works on a phone-width screen.
-- [ ] No scenario names or NSFW words in the app code — only in `webapp_pipelines.py`.
+- [ ] No pipeline-specific names or logic in the app code — only in `webapp_pipelines.py`.
 
 ## 17. Handoff
 
