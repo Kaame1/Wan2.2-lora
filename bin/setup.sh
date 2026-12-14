@@ -5,7 +5,7 @@
 #
 # Usage:
 #   bash bin/setup.sh                  full setup (train + animate + inpaint + face), or a quick re-check
-#   bash bin/setup.sh --stage STAGE    face (~3 GB) | photo (~30 GB) | video (~50 GB) | full (~138 GB)
+#   bash bin/setup.sh --stage STAGE    face (~3 GB) | photo (~30 GB) | video (~50 GB) | t2v (~67 GB) | full (~138 GB)
 #   bash bin/setup.sh --face-only      alias for --stage face
 #   bash bin/setup.sh --undress-only   alias for --stage photo
 #   bash bin/setup.sh --animate-only   alias for --stage video
@@ -40,11 +40,12 @@ done
 
 # face  = FaceFusion only; photo = ComfyUI + SDXL inpaint; video = + Animate; full = everything.
 case "$STAGE" in
-  face)  WANT_MUSUBI=0; WANT_COMFY=0; WANT_FACE=1; WANT_MODELS=0; MODEL_FILTER="" ;;
-  photo) WANT_MUSUBI=0; WANT_COMFY=1; WANT_FACE=0; WANT_MODELS=1; MODEL_FILTER="inpaint" ;;
-  video) WANT_MUSUBI=0; WANT_COMFY=1; WANT_FACE=0; WANT_MODELS=1; MODEL_FILTER="inpaint,animate" ;;
-  full)  WANT_MUSUBI=1; WANT_COMFY=1; WANT_FACE=1; WANT_MODELS=1; MODEL_FILTER="" ;;
-  *)     usage; die "unknown stage: $STAGE (face|photo|video|full)" ;;
+  face)  WANT_MUSUBI=0; WANT_COMFY=0; WANT_FACE=1; WANT_MODELS=0; WANT_AUX=0; MODEL_FILTER="" ;;
+  photo) WANT_MUSUBI=0; WANT_COMFY=1; WANT_FACE=0; WANT_MODELS=1; WANT_AUX=1; MODEL_FILTER="inpaint" ;;
+  video) WANT_MUSUBI=0; WANT_COMFY=1; WANT_FACE=0; WANT_MODELS=1; WANT_AUX=1; MODEL_FILTER="inpaint,animate" ;;
+  t2v)   WANT_MUSUBI=0; WANT_COMFY=1; WANT_FACE=0; WANT_MODELS=1; WANT_AUX=0; MODEL_FILTER="t2v" ;;
+  full)  WANT_MUSUBI=1; WANT_COMFY=1; WANT_FACE=1; WANT_MODELS=1; WANT_AUX=1; MODEL_FILTER="" ;;
+  *)     usage; die "unknown stage: $STAGE (face|photo|video|t2v|full)" ;;
 esac
 
 CONSTRAINTS="$STATE_DIR/torch-constraints.txt"
@@ -442,7 +443,7 @@ if ((WANT_MODELS && DO_MODELS)); then
 elif ((WANT_MODELS)); then
   log "models: skipped (--no-models)"
 fi
-if ((WANT_COMFY)); then
+if ((WANT_AUX)); then
   step_aux
 fi
 if ((DO_VERIFY || FIRST_RUN || PIP_RAN)); then

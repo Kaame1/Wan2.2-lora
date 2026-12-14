@@ -567,7 +567,7 @@ Describe this photo in one or two plain English sentences. Mention clothing, hai
 ### 9.3. `setup.sh`
 `--verify` — глубокая проверка; `--no-models` — без моделей; `--only ШАГ` — один шаг (`system`, `uv`, `python`, `musubi`, `comfyui`, `facefusion`, `models`, `verify`).
 
-`--stage face|photo|video|full` — ставить только нужное: `face` (~3 ГБ, FaceFusion), `photo` (~30 ГБ, SDXL inpaint), `video` (~50 ГБ, + Animate), `full` (~138 ГБ, + обучение LoRA). Алиасы: `--face-only`, `--undress-only`, `--animate-only`.
+`--stage face|photo|video|t2v|full` — ставить только нужное: `face` (~3 ГБ, FaceFusion), `photo` (~30 ГБ, SDXL inpaint), `video` (~50 ГБ, + Animate), `t2v` (~67 ГБ, текст → видео), `full` (~138 ГБ, + обучение LoRA). Алиасы: `--face-only`, `--undress-only`, `--animate-only`.
 
 ---
 

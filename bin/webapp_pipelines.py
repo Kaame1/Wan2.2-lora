@@ -54,6 +54,11 @@ STAGES: dict[str, dict] = {
         "size_gb": 50,
         "install": ["bash", "bin/setup.sh", "--animate-only"],
     },
+    "t2v": {
+        "title": "Текст → видео (Wan 2.2 T2V)",
+        "size_gb": 67,
+        "install": ["bash", "bin/setup.sh", "--stage", "t2v"],
+    },
 }
 
 # ---------------------------------------------------------------------------
@@ -151,6 +156,27 @@ PIPELINES: list[dict] = [
             {"name": "ref.png", "type": "image"},
         ],
     },
+    {
+        "id": "t2v",
+        "title": "Текст → видео",
+        "description": "Сгенерировать ролик по промпту (Wan 2.2 T2V, один кусок ~5 с, без звука). "
+                       "Для откровенных сцен нужен NSFW-LoRA — укажи его имя.",
+        "stage": "t2v",
+        "inputs": [],
+        "options": [
+            {"name": "prompt", "type": "text", "default": "", "label": "Промпт (английский)"},
+            {"name": "seconds", "type": "int", "default": 5, "label": "Секунд (макс. 5)"},
+            {"name": "hq", "type": "bool", "default": False, "label": "720p (медленнее)"},
+            {"name": "seed", "type": "int", "default": 42, "label": "Seed"},
+            {"name": "negative", "type": "text", "default": "",
+             "label": "Негатив (пусто = стандартный)"},
+            {"name": "lora", "type": "text", "default": "",
+             "label": "LoRA (имя из models/loras, пусто = без)"},
+            {"name": "lora_strength", "type": "float", "default": 1.0, "label": "Сила LoRA"},
+        ],
+        "picker": "none",
+        "outputs": [{"name": "out.mp4", "type": "video"}],
+    },
 ]
 
 
@@ -190,6 +216,16 @@ def installed(stage_id: str) -> bool:
         models = WS / "facefusion" / ".assets" / "models"
         return (_have(VENVS / "facefusion" / "bin" / "python", YUNET)
                 and models.is_dir() and any(models.iterdir()))
+    if stage_id == "t2v":
+        return _have(
+            VENVS / "comfyui" / "bin" / "python",
+            MODELS / "diffusion_models" / "wan2.2_t2v_high_noise_14B_fp16.safetensors",
+            MODELS / "diffusion_models" / "wan2.2_t2v_low_noise_14B_fp16.safetensors",
+            MODELS / "text_encoders" / "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+            MODELS / "vae" / "wan_2.1_vae.safetensors",
+            MODELS / "loras" / "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+            MODELS / "loras" / "wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
+        )
     if stage_id in ("photo", "video"):
         common = _have(
             VENVS / "comfyui" / "bin" / "python",
@@ -214,6 +250,9 @@ def installed(stage_id: str) -> bool:
 def prep(pipeline_id: str, job: dict) -> list[str] | None:
     job_dir = Path(job["dir"])
     params = job["params"]
+
+    if pipeline_id == "t2v":
+        return None  # no inputs, nothing to prepare
 
     if pipeline_id == "face_swap":
         # Trim once, sample frames and detect faces into face_sheet.jpg + faces.json.
@@ -267,6 +306,23 @@ def _pick_face(job_dir: Path, points: list[dict]) -> tuple[int, int, str]:
 
 def run(pipeline_id: str, job: dict, points: list[dict], mask_path: str | None) -> list[str]:
     params = job["params"]
+
+    if pipeline_id == "t2v":
+        prompt = str(params.get("prompt") or "").strip()
+        if not prompt:
+            raise ValueError("введите промпт (лучше по-английски)")
+        argv = ["bash", "bin/make_t2v.sh", job["id"], "--prompt", prompt,
+                "--seconds", str(max(1, min(5, int(params.get("seconds", 5))))),
+                "--seed", str(int(params.get("seed", 42)))]
+        if params.get("hq"):
+            argv += ["--hq"]
+        negative = str(params.get("negative") or "").strip()
+        if negative:
+            argv += ["--negative", negative]
+        lora = str(params.get("lora") or "").strip()
+        if lora:
+            argv += ["--lora", lora, "--lora-strength", str(float(params.get("lora_strength", 1.0)))]
+        return argv
 
     if pipeline_id == "face_swap":
         sources = job["inputs"].get("sources") or []
@@ -336,6 +392,7 @@ def outputs(pipeline_id: str, job: dict) -> list[str]:
         "photo_undress": ["undressed.png", "undress"],
         "video_undress": ["out.mp4", "compare.mp4", "check_mask.png", "check_pose.png",
                           "check_face.png", "ref.png"],
+        "t2v": ["out.mp4"],
     }.get(pipeline_id, [])
     return [name for name in names if (job_dir / name).exists()]
 

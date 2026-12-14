@@ -11,6 +11,7 @@ LoRA своего лица для **Wan 2.2 14B** и вставка себя в 
 | `bin/face_swap.sh` | Только лицо в ролике → её лицо (FaceFusion); тело, одежда, фон и повороты головы из оригинала | ✅ готов |
 | `bin/undress.sh` | Фото → то же фото без одежды (маска кистью + SDXL inpaint), для референса Animate | ✅ готов |
 | `bin/webapp.sh` | Веб-панель на поде: установка этапов, загрузка, выбор лица/маска, прогресс, результат | ✅ готов |
+| `bin/make_t2v.sh` | Текст → видео (Wan 2.2 T2V, ~5 с, без звука) | ✅ готов |
 | `bin/comfy.py` | Собирает графы ComfyUI в коде и запускает их без интерфейса (для `make_video.sh`) | ✅ готов |
 
 Схема всего процесса: [`docs/pipeline.html`](docs/pipeline.html) (скачать и открыть в браузере).
@@ -200,6 +201,27 @@ ControlNet OpenPose держит скелет, чтобы руки/поза не
 | `--grow` | 6 | расширить маску в inpaint, px |
 | `--seed` / `--denoise` | 42 / 1.0 | другой вариант / сила перерисовки |
 
+## Текст → видео (T2V)
+
+```bash
+bash bin/setup.sh --stage t2v          # ComfyUI + Wan 2.2 T2V (~67 ГБ)
+bash bin/make_t2v.sh test01 --prompt "nude woman, natural body, soft light, wooden wall" --hq
+# -> jobs/video/test01/out.mp4 (5 с, без звука)
+```
+
+| Флаг | По умолчанию | Что это |
+|---|---|---|
+| `--prompt` | — | английский промпт (обязателен) |
+| `--seconds` | 5 | длина, макс. 5 с (один кусок 81 кадр) |
+| `--hq` | 480p | 720p (медленнее) |
+| `--seed` / `--steps` | 42 / 4 | вариант / шаги (4 = LightX2V) |
+| `--negative` | стандартный | негатив (уже включает «clothes, censored…») |
+| `--lora` / `--lora-strength` | — / 1.0 | NSFW-LoRA или LoRA лица |
+
+Базовая Wan 2.2 наготу понимает, но анатомия нестабильна. Для надёжного NSFW положи
+LoRA для Wan 2.2 T2V в `models/loras/NAME/NAME.safetensors` и укажи `--lora NAME`.
+Ролики длиннее 5 с пока делаются кусками и склеиваются.
+
 ## Веб-панель (всё в браузере)
 
 Вместо команд — страница на поде. Она ставит нужный этап, принимает файлы, даёт выбрать лицо
@@ -224,7 +246,7 @@ WEB_TOKEN='придумай-токен' bash /workspace/Wan2.2-lora/bin/webapp.s
 | `--animate-only` | = `--stage video` |
 | `--no-models` | Только софт, без скачивания моделей |
 | `--verify` | Глубокая проверка: CUDA, загрузка нод ComfyUI, наличие моделей |
-| `--only STEP` | Один шаг: `system`, `uv`, `python`, `musubi`, `comfyui`, `facefusion`, `models`, `verify` |
+| `--only STEP` | Один шаг: `system`, `uv`, `python`, `musubi`, `comfyui`, `facefusion`, `models`, `aux`, `verify` |
 
 **Этапы установки** (качается только нужное):
 
@@ -233,9 +255,10 @@ WEB_TOKEN='придумай-токен' bash /workspace/Wan2.2-lora/bin/webapp.s
 | `face` | FaceFusion | FaceFusion (~2 ГБ) | ~3 ГБ | 24 ГБ хватит |
 | `photo` | ComfyUI + SDXL inpaint | Juggernaut XL | ~30 ГБ | 24 ГБ |
 | `video` | ComfyUI + Animate + SDXL | Animate-набор + SDXL | ~50 ГБ | 48 ГБ |
+| `t2v` | ComfyUI + Wan 2.2 T2V | T2V 14B + LightX2V | ~67 ГБ | 48 ГБ |
 | `full` | всё + musubi (обучение LoRA) | все | ~138 ГБ | 48 ГБ |
 
-`photo` — только раздеть фото. `video` — раздеть в видео (референс из `photo`). `full` нужен для обучения LoRA и генерации референсов из LoRA (`--refs`).
+`photo` — только раздеть фото. `video` — раздеть в видео (референс из `photo`). `t2v` — генерация видео по тексту. `full` нужен для обучения LoRA и генерации референсов из LoRA (`--refs`).
 
 Логи каждого запуска: `/workspace/logs/setup-*.log`.
 

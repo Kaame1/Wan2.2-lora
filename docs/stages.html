@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wan2.2-lora — 3 сценария</title>
+<title>Wan2.2-lora — 4 сценария</title>
 <style>
 /* Layout: sticky table of contents on the left, one reading column on the right */
 :root {
@@ -128,15 +128,25 @@ html { scroll-behavior: smooth; }
 <li><a href="#время-и-деньги-a40-720p">Время и деньги (A40, 720p)</a></li>
 </ul>
 </li>
-<li><a href="#4-комбинации">4. Комбинации</a></li>
-<li><a href="#5-шпаргалка">5. Шпаргалка</a></li>
-<li><a href="#6-частые-вопросы">6. Частые вопросы</a></li>
+<li><a href="#4-текст-видео-wan-22-t2v">4. Текст → видео (Wan 2.2 T2V)</a><ul>
+<li><a href="#как-работает_3">Как работает</a></li>
+<li><a href="#что-нужно_3">Что нужно</a></li>
+<li><a href="#установка_3">Установка</a></li>
+<li><a href="#запуск">Запуск</a></li>
+<li><a href="#флаги_3">Флаги</a></li>
+<li><a href="#если-что-то-не-так_3">Если что-то не так</a></li>
+<li><a href="#время-и-деньги-a40_1">Время и деньги (A40)</a></li>
+</ul>
+</li>
+<li><a href="#5-комбинации">5. Комбинации</a></li>
+<li><a href="#6-шпаргалка">6. Шпаргалка</a></li>
+<li><a href="#7-частые-вопросы">7. Частые вопросы</a></li>
 </ul>
 </div>
 </nav>
 <main><article>
-<h1 id="три-сценария-как-это-работает">Три сценария: как это работает</h1>
-<p>Этот файл — подробное руководство по трём задачам репозитория. Для каждой: что нужно,
+<h1 id="четыре-сценария-как-это-работает">Четыре сценария: как это работает</h1>
+<p>Этот файл — подробное руководство по четырём задачам репозитория. Для каждой: что нужно,
 как ставить, какие команды, что проверять и сколько это стоит.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -170,6 +180,13 @@ html { scroll-behavior: smooth; }
 <td>5 с → 25 с → до 1–2 мин</td>
 <td>~$1.5–2.5 за 25 с</td>
 </tr>
+<tr>
+<td>4</td>
+<td><strong>Текст → видео</strong></td>
+<td>Wan 2.2 T2V</td>
+<td>~5 с</td>
+<td>~$0.1–0.2</td>
+</tr>
 </tbody>
 </table></div>
 <pre class="mermaid">flowchart LR
@@ -181,6 +198,9 @@ html { scroll-behavior: smooth; }
   end
   subgraph S3[&quot;3. Раздеть в видео&quot;]
     A3[clip.mp4 + undressed.png] --&gt; B3[Wan Animate] --&gt; C3[out.mp4]
+  end
+  subgraph S4[&quot;4. Текст → видео&quot;]
+    A4[промпт] --&gt; B4[Wan 2.2 T2V] --&gt; C4[out.mp4]
   end
 </pre>
 <hr />
@@ -228,6 +248,22 @@ html { scroll-behavior: smooth; }
 <td>ComfyUI + Animate + SDXL</td>
 <td>~50 ГБ</td>
 <td>80 ГБ</td>
+<td>48 ГБ</td>
+</tr>
+<tr>
+<td><code>t2v</code></td>
+<td><code>setup.sh --stage t2v</code></td>
+<td>ComfyUI + Wan 2.2 T2V</td>
+<td>~67 ГБ</td>
+<td>100 ГБ</td>
+<td>48 ГБ</td>
+</tr>
+<tr>
+<td><code>t2v</code></td>
+<td><code>setup.sh --stage t2v</code></td>
+<td>ComfyUI + Wan 2.2 T2V</td>
+<td>~67 ГБ</td>
+<td>100 ГБ</td>
 <td>48 ГБ</td>
 </tr>
 <tr>
@@ -703,7 +739,79 @@ ffmpeg -f concat -safe 0 -i list.txt -c copy final.mp4
 </tbody>
 </table></div>
 <hr />
-<h2 id="4-комбинации">4. Комбинации</h2>
+<h2 id="4-текст-видео-wan-22-t2v">4. Текст → видео (Wan 2.2 T2V)</h2>
+<h3 id="как-работает_3">Как работает</h3>
+<p>Промпт → Wan 2.2 T2V 14B (high + low noise, 4 шага через LightX2V) → 81 кадр → mp4.
+Звука нет. 480p по умолчанию, <code>--hq</code> — 720p.</p>
+<h3 id="что-нужно_3">Что нужно</h3>
+<ul>
+<li>только текст (английский);</li>
+<li>для откровенных сцен — <strong>NSFW-LoRA</strong> для Wan 2.2 T2V (положить в <code>models/loras/NAME/NAME.safetensors</code>);</li>
+<li>можно использовать и LoRA лица (триггер в промпте).</li>
+</ul>
+<h3 id="установка_3">Установка</h3>
+<p><span class="badge pod">ПОД</span></p>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/setup.sh --stage t2v
+bash /workspace/Wan2.2-lora/bin/setup.sh --only verify
+</code></pre>
+<h3 id="запуск">Запуск</h3>
+<pre><code class="language-bash">bash /workspace/Wan2.2-lora/bin/make_t2v.sh test01 \
+  --prompt &quot;nude woman standing by a wooden wall, natural light, photorealistic&quot; \
+  --hq --seed 42 --lora nsfw_v1
+# -&gt; jobs/video/test01/out.mp4
+</code></pre>
+<h3 id="флаги_3">Флаги</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Флаг</th>
+<th>По умолчанию</th>
+<th>Что это</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--prompt</code></td>
+<td>—</td>
+<td>английский промпт</td>
+</tr>
+<tr>
+<td><code>--seconds</code></td>
+<td>5</td>
+<td>длина, макс. 5 с</td>
+</tr>
+<tr>
+<td><code>--hq</code></td>
+<td>480p</td>
+<td>720p</td>
+</tr>
+<tr>
+<td><code>--seed</code> / <code>--steps</code></td>
+<td>42 / 4</td>
+<td>вариант / шаги</td>
+</tr>
+<tr>
+<td><code>--negative</code></td>
+<td>стандартный</td>
+<td>что не рисовать</td>
+</tr>
+<tr>
+<td><code>--lora</code> / <code>--lora-strength</code></td>
+<td>— / 1.0</td>
+<td>NSFW-LoRA или LoRA лица</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="если-что-то-не-так_3">Если что-то не так</h3>
+<ul>
+<li><strong>Мало наготы / цензура</strong> — добавь NSFW-LoRA и усили prompt (<code>nude, bare skin, full body</code>).</li>
+<li><strong>Кривая анатомия</strong> — другой seed, 8 вариантов, шаги 4–6.</li>
+<li><strong>Дольше 5 с</strong> — генерируй куски по 5 с и склеивай ffmpeg (пока без плавных переходов).</li>
+</ul>
+<h3 id="время-и-деньги-a40_1">Время и деньги (A40)</h3>
+<p>5 с 480p: ~2–4 мин, <strong>~$0.05–0.1</strong>. 720p: ~5–8 мин, ~$0.1–0.2.</p>
+<hr />
+<h2 id="5-комбинации">5. Комбинации</h2>
 <ul>
 <li><strong>Её лицо + её раздетое тело</strong> в чужом ролике → сценарий <strong>3</strong> (референс уже с её лицом).</li>
 <li><strong>Только лицо</strong>, тело/одежда из видео → сценарий <strong>1</strong>.</li>
@@ -711,11 +819,12 @@ ffmpeg -f concat -safe 0 -i list.txt -c copy final.mp4
 <li><strong>Одеть в другое</strong> (не раздеть) → <code>make_video.sh --ref-prompt "..."</code> с LoRA (нужен <code>full</code>).</li>
 </ul>
 <hr />
-<h2 id="5-шпаргалка">5. Шпаргалка</h2>
+<h2 id="6-шпаргалка">6. Шпаргалка</h2>
 <pre><code class="language-bash"># установка
 bash bin/setup.sh --face-only        # только лицо
 bash bin/setup.sh --undress-only     # раздеть фото
 bash bin/setup.sh --animate-only     # раздеть в видео
+bash bin/setup.sh --stage t2v        # текст → видео
 bash bin/setup.sh                    # всё + обучение LoRA
 bash bin/setup.sh --only verify      # проверка
 
@@ -723,16 +832,18 @@ bash bin/setup.sh --only verify      # проверка
 bash bin/face_swap.sh JOB --source a.jpg b.jpg --hq [--max-seconds 5]
 
 # 2. фото
-WORKSPACE=~/wan/ws bash bin/undress.sh JOB --prep     # дома
-bash bin/undress.sh JOB --count 4                      # на поде
+bash bin/undress.sh JOB --auto-mask --auto-prompt --count 4
 
 # 3. видео
 WORKSPACE=~/wan/ws bash bin/make_video.sh JOB --prep --max-seconds 5   # дома
 bash bin/make_video.sh JOB --point X,Y --ref ref.png                   # на поде
+
+# 4. текст → видео
+bash bin/make_t2v.sh JOB --prompt &quot;...&quot; --hq [--lora nsfw_v1]
 </code></pre>
 <hr />
-<h2 id="6-частые-вопросы">6. Частые вопросы</h2>
-<p><strong>Нужна ли LoRA?</strong> Для этих трёх сценариев — нет. FaceFusion берёт лицо с фото, inpaint
+<h2 id="7-частые-вопросы">7. Частые вопросы</h2>
+<p><strong>Нужна ли LoRA?</strong> Для сценариев 1–3 — нет. Для 4 (T2V) NSFW-LoRA сильно помогает, но не обязательна. FaceFusion берёт лицо с фото, inpaint
 сохраняет лицо с исходника. LoRA нужна, только если хочешь генерировать её в любой одежде/позе
 (<code>--refs</code>) — тогда ставь <code>full</code> и обучай.</p>
 <p><strong>Почему «похоже», а не «точь-в-точь»?</strong> Это генеративные модели, а не фотомонтаж. Лицо и тело

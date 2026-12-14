@@ -1,6 +1,6 @@
-# Три сценария: как это работает
+# Четыре сценария: как это работает
 
-Этот файл — подробное руководство по трём задачам репозитория. Для каждой: что нужно,
+Этот файл — подробное руководство по четырём задачам репозитория. Для каждой: что нужно,
 как ставить, какие команды, что проверять и сколько это стоит.
 
 | # | Сценарий | Инструмент | Видео | Цена (A40) |
@@ -8,6 +8,7 @@
 | 1 | Поменять **только лицо** в видео | FaceFusion | любая длина | ~$0.1 за 25 с |
 | 2 | **Раздеть фото** | SDXL inpaint | — (фото) | ~$0.05–0.1 |
 | 3 | **Раздеть в видео** | Wan 2.2 Animate | 5 с → 25 с → до 1–2 мин | ~$1.5–2.5 за 25 с |
+| 4 | **Текст → видео** | Wan 2.2 T2V | ~5 с | ~$0.1–0.2 |
 
 ```mermaid
 flowchart LR
@@ -19,6 +20,9 @@ flowchart LR
   end
   subgraph S3["3. Раздеть в видео"]
     A3[clip.mp4 + undressed.png] --> B3[Wan Animate] --> C3[out.mp4]
+  end
+  subgraph S4["4. Текст → видео"]
+    A4[промпт] --> B4[Wan 2.2 T2V] --> C4[out.mp4]
   end
 ```
 
@@ -42,6 +46,8 @@ flowchart LR
 | `face` | `setup.sh --face-only` | FaceFusion | ~3 ГБ | 50 ГБ | 24 ГБ |
 | `photo` | `setup.sh --undress-only` | ComfyUI + SDXL | ~30 ГБ | 50 ГБ | 24 ГБ |
 | `video` | `setup.sh --animate-only` | ComfyUI + Animate + SDXL | ~50 ГБ | 80 ГБ | 48 ГБ |
+| `t2v` | `setup.sh --stage t2v` | ComfyUI + Wan 2.2 T2V | ~67 ГБ | 100 ГБ | 48 ГБ |
+| `t2v` | `setup.sh --stage t2v` | ComfyUI + Wan 2.2 T2V | ~67 ГБ | 100 ГБ | 48 ГБ |
 | `full` | `setup.sh` | всё + обучение LoRA | ~138 ГБ | 200 ГБ | 48 ГБ |
 
 Сценарий 3 использует раздетое фото из сценария 2 как референс, поэтому `video` включает SDXL.
@@ -388,7 +394,60 @@ ffmpeg -f concat -safe 0 -i list.txt -c copy final.mp4
 
 ---
 
-## 4. Комбинации
+## 4. Текст → видео (Wan 2.2 T2V)
+
+### Как работает
+
+Промпт → Wan 2.2 T2V 14B (high + low noise, 4 шага через LightX2V) → 81 кадр → mp4.
+Звука нет. 480p по умолчанию, `--hq` — 720p.
+
+### Что нужно
+
+- только текст (английский);
+- для откровенных сцен — **NSFW-LoRA** для Wan 2.2 T2V (положить в `models/loras/NAME/NAME.safetensors`);
+- можно использовать и LoRA лица (триггер в промпте).
+
+### Установка
+
+**[ПОД]**
+```bash
+bash /workspace/Wan2.2-lora/bin/setup.sh --stage t2v
+bash /workspace/Wan2.2-lora/bin/setup.sh --only verify
+```
+
+### Запуск
+
+```bash
+bash /workspace/Wan2.2-lora/bin/make_t2v.sh test01 \
+  --prompt "nude woman standing by a wooden wall, natural light, photorealistic" \
+  --hq --seed 42 --lora nsfw_v1
+# -> jobs/video/test01/out.mp4
+```
+
+### Флаги
+
+| Флаг | По умолчанию | Что это |
+|---|---|---|
+| `--prompt` | — | английский промпт |
+| `--seconds` | 5 | длина, макс. 5 с |
+| `--hq` | 480p | 720p |
+| `--seed` / `--steps` | 42 / 4 | вариант / шаги |
+| `--negative` | стандартный | что не рисовать |
+| `--lora` / `--lora-strength` | — / 1.0 | NSFW-LoRA или LoRA лица |
+
+### Если что-то не так
+
+- **Мало наготы / цензура** — добавь NSFW-LoRA и усили prompt (`nude, bare skin, full body`).
+- **Кривая анатомия** — другой seed, 8 вариантов, шаги 4–6.
+- **Дольше 5 с** — генерируй куски по 5 с и склеивай ffmpeg (пока без плавных переходов).
+
+### Время и деньги (A40)
+
+5 с 480p: ~2–4 мин, **~$0.05–0.1**. 720p: ~5–8 мин, ~$0.1–0.2.
+
+---
+
+## 5. Комбинации
 
 - **Её лицо + её раздетое тело** в чужом ролике → сценарий **3** (референс уже с её лицом).
 - **Только лицо**, тело/одежда из видео → сценарий **1**.
@@ -397,13 +456,14 @@ ffmpeg -f concat -safe 0 -i list.txt -c copy final.mp4
 
 ---
 
-## 5. Шпаргалка
+## 6. Шпаргалка
 
 ```bash
 # установка
 bash bin/setup.sh --face-only        # только лицо
 bash bin/setup.sh --undress-only     # раздеть фото
 bash bin/setup.sh --animate-only     # раздеть в видео
+bash bin/setup.sh --stage t2v        # текст → видео
 bash bin/setup.sh                    # всё + обучение LoRA
 bash bin/setup.sh --only verify      # проверка
 
@@ -411,19 +471,21 @@ bash bin/setup.sh --only verify      # проверка
 bash bin/face_swap.sh JOB --source a.jpg b.jpg --hq [--max-seconds 5]
 
 # 2. фото
-WORKSPACE=~/wan/ws bash bin/undress.sh JOB --prep     # дома
-bash bin/undress.sh JOB --count 4                      # на поде
+bash bin/undress.sh JOB --auto-mask --auto-prompt --count 4
 
 # 3. видео
 WORKSPACE=~/wan/ws bash bin/make_video.sh JOB --prep --max-seconds 5   # дома
 bash bin/make_video.sh JOB --point X,Y --ref ref.png                   # на поде
+
+# 4. текст → видео
+bash bin/make_t2v.sh JOB --prompt "..." --hq [--lora nsfw_v1]
 ```
 
 ---
 
-## 6. Частые вопросы
+## 7. Частые вопросы
 
-**Нужна ли LoRA?** Для этих трёх сценариев — нет. FaceFusion берёт лицо с фото, inpaint
+**Нужна ли LoRA?** Для сценариев 1–3 — нет. Для 4 (T2V) NSFW-LoRA сильно помогает, но не обязательна. FaceFusion берёт лицо с фото, inpaint
 сохраняет лицо с исходника. LoRA нужна, только если хочешь генерировать её в любой одежде/позе
 (`--refs`) — тогда ставь `full` и обучай.
 

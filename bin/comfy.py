@@ -41,6 +41,10 @@ WAN_NEGATIVE = (
     "静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
 )
 
+T2V_NEGATIVE = WAN_NEGATIVE + (
+    ", clothes, dress, shirt, bra, panties, underwear, censored, mosaic, blurry, deformed, bad anatomy"
+)
+
 SDXL_NEGATIVE = (
     "clothes, dress, shirt, t-shirt, bra, panties, underwear, jeans, skirt, jacket, text, watermark, logo, "
     "deformed, bad anatomy, extra limbs, blurry, low quality"
@@ -134,6 +138,38 @@ def build_ref(a):
                 start_at_step=split, end_at_step=10000, return_with_leftover_noise="disable")
     images = g.add("VAEDecode", samples=g.out(low), vae=g.out(vae))
     g.add("SaveImage", "refs", images=g.out(images), filename_prefix=f"pipeline/{a.run_id}/ref")
+    return g.nodes
+
+
+def build_t2v(a):
+    """Wan 2.2 T2V A14B, high-noise then low-noise model, N frames (one chunk)."""
+    g = Graph()
+    pos, neg = text_encoders(g, a.prompt, a.negative)
+    vae = g.add("VAELoader", vae_name=VAE)
+    models = []
+    for unet, fast_lora, title in ((T2V_HIGH, T2V_FAST_HIGH, "high noise"), (T2V_LOW, T2V_FAST_LOW, "low noise")):
+        m = g.add("UNETLoader", title, unet_name=unet, weight_dtype="fp8_e4m3fn")
+        if a.lora:
+            m = g.add("LoraLoaderModelOnly", f"{a.lora} ({title})", model=g.out(m),
+                      lora_name=lora_file(a.lora), strength_model=a.lora_strength)
+        if a.fast:
+            m = g.add("LoraLoaderModelOnly", f"lightx2v ({title})", model=g.out(m),
+                      lora_name=fast_lora, strength_model=1.0)
+        m = g.add("ModelSamplingSD3", model=g.out(m), shift=a.shift)
+        models.append(m)
+    steps, cfg = (4, 1.0) if a.fast else (a.steps, a.cfg)
+    split = steps // 2
+    latent = g.add("EmptyHunyuanLatentVideo", width=a.width, height=a.height, length=a.frames, batch_size=1)
+    high = g.add("KSamplerAdvanced", "high noise", model=g.out(models[0]), add_noise="enable", noise_seed=a.seed,
+                 steps=steps, cfg=cfg, sampler_name="euler", scheduler="simple",
+                 positive=g.out(pos), negative=g.out(neg), latent_image=g.out(latent),
+                 start_at_step=0, end_at_step=split, return_with_leftover_noise="enable")
+    low = g.add("KSamplerAdvanced", "low noise", model=g.out(models[1]), add_noise="disable", noise_seed=a.seed,
+                steps=steps, cfg=cfg, sampler_name="euler", scheduler="simple",
+                positive=g.out(pos), negative=g.out(neg), latent_image=g.out(high),
+                start_at_step=split, end_at_step=10000, return_with_leftover_noise="disable")
+    images = g.add("VAEDecode", samples=g.out(low), vae=g.out(vae))
+    g.add("SaveImage", "frames", images=g.out(images), filename_prefix=f"pipeline/{a.run_id}/frame")
     return g.nodes
 
 
@@ -438,6 +474,22 @@ def main():
     r.add_argument("--out-dir", type=Path, required=True)
     r.add_argument("--dump", help="only write the workflow JSON to this file")
 
+    t = sub.add_parser("t2v", help="text-to-video with Wan 2.2 T2V (one chunk)")
+    t.add_argument("--prompt", required=True)
+    t.add_argument("--negative", default=T2V_NEGATIVE)
+    t.add_argument("--width", type=int, default=832)
+    t.add_argument("--height", type=int, default=480)
+    t.add_argument("--frames", type=int, default=81, help="4k+1 frames (81 = ~5 s at 16 fps)")
+    t.add_argument("--seed", type=int, default=42)
+    t.add_argument("--steps", type=int, default=4)
+    t.add_argument("--cfg", type=float, default=1.0)
+    t.add_argument("--shift", type=float, default=5.0)
+    t.add_argument("--lora", default="", help="optional LoRA name (models/loras/NAME)")
+    t.add_argument("--lora-strength", type=float, default=1.0)
+    t.add_argument("--fast", action="store_true", help="LightX2V 4-step mode (recommended)")
+    t.add_argument("--out-dir", type=Path, required=True)
+    t.add_argument("--dump", help="only write the workflow JSON to this file")
+
     a = sub.add_parser("animate", help="replace the selected person in a prepared clip")
     a.add_argument("--video", type=Path, required=True, help="prepared clip (exact size, fps and frame count)")
     a.add_argument("--frames", type=int, required=True)
@@ -495,6 +547,17 @@ def main():
         if outputs is not None:
             files = collect(outputs, nodes, "refs", args.out_dir, "ref_{:02d}.png")
             log(f"{len(files)} reference images in {args.out_dir}")
+    elif args.cmd == "t2v":
+        if args.frames < 1 or (args.frames - 1) % 4:
+            sys.exit("--frames must be 4k+1 (e.g. 81)")
+        if args.width % 16 or args.height % 16:
+            sys.exit("--width/--height must be multiples of 16")
+        log(f"t2v {args.width}x{args.height}, {args.frames} frames, {args.steps} steps, seed {args.seed}")
+        nodes = build_t2v(args)
+        outputs = execute(nodes, args)
+        if outputs is not None:
+            files = collect(outputs, nodes, "frames", args.out_dir, "frame_{:05d}.png")
+            log(f"{len(files)} frames in {args.out_dir}")
     elif args.cmd == "inpaint":
         if not args.dump:
             for path in (args.image, args.mask):
