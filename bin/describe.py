@@ -34,9 +34,10 @@ def main() -> None:
     ap.add_argument("--max-new-tokens", type=int, default=256)
     a = ap.parse_args()
 
+    device = "cuda" if torch.cuda.is_available() else "cpu"
     model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
-        a.model, torch_dtype=torch.bfloat16, device_map="auto"
-    )
+        a.model, torch_dtype=torch.bfloat16
+    ).to(device).eval()
     processor = AutoProcessor.from_pretrained(a.model)
     messages = [{
         "role": "user",
@@ -48,7 +49,7 @@ def main() -> None:
     text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     image_inputs, video_inputs = process_vision_info(messages)
     inputs = processor(text=[text], images=image_inputs, videos=video_inputs,
-                       return_tensors="pt").to(model.device)
+                       return_tensors="pt").to(device)
     with torch.no_grad():
         ids = model.generate(**inputs, max_new_tokens=a.max_new_tokens, do_sample=False)
     caption = processor.batch_decode(ids[:, inputs.input_ids.shape[1]:], skip_special_tokens=True)[0]
