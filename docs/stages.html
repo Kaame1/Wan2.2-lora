@@ -467,6 +467,7 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 <li><strong>Авто-промпт</strong> (Qwen2.5-VL) описывает тело, позу, свет и фон; одежда из описания убирается.</li>
 <li><strong>ControlNet OpenPose</strong> держит скелет: руки, ноги и наклон тела остаются как на фото.</li>
 <li>SDXL (Juggernaut XL v9) перерисовывает только маску в кожу на разрешении до ~1280 px.</li>
+<li><strong>Подгонка кожи</strong>: цвет тела переносится с лица/рук/ног оригинала (LAB), чтобы тон совпадал.</li>
 </ol>
 <p>Лицо, волосы и фон не трогаются. Результат — референс для сценария 3.</p>
 <h3 id="что-нужно_1">Что нужно</h3>
@@ -545,8 +546,13 @@ bash /workspace/Wan2.2-lora/bin/undress.sh p2_test01 --count 4
 </tr>
 <tr>
 <td><code>--dilate</code></td>
-<td>8</td>
+<td>12</td>
 <td>расширить авто-маску, px</td>
+</tr>
+<tr>
+<td><code>--no-skin-match</code></td>
+<td>подгонка вкл.</td>
+<td>отключить подгонку цвета кожи тела под лицо</td>
 </tr>
 <tr>
 <td><code>--count</code></td>

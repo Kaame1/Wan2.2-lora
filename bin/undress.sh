@@ -21,7 +21,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 usage() { sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 MODE=run JOB="" PROMPT="" NEGATIVE="" COUNT=4 SEED=42 STEPS=30 CFG=7.0 DENOISE=1.0 GROW=6 DRY_RUN=0
-AUTO_MASK=0 AUTO_PROMPT=0 CONTROLNET=1 CN_STRENGTH=0.7 LONG_SIDE=1280 DILATE=8
+AUTO_MASK=0 AUTO_PROMPT=0 CONTROLNET=1 CN_STRENGTH=0.7 LONG_SIDE=1280 DILATE=12 SKIN_MATCH=1
 
 val() { [[ $# -ge 2 && "$2" != --* ]] || die "$1 needs a value"; printf '%s' "$2"; }
 while (($#)); do
@@ -41,6 +41,7 @@ while (($#)); do
     --auto-mask) AUTO_MASK=1 ;;
     --auto-prompt) AUTO_PROMPT=1 ;;
     --no-controlnet) CONTROLNET=0 ;;
+    --no-skin-match) SKIN_MATCH=0 ;;
     --dry-run)  DRY_RUN=1 ;;
     -h|--help)  usage; exit 0 ;;
     --*)        usage; die "unknown option: $1" ;;
@@ -125,7 +126,8 @@ make_auto_mask() {
   [[ -x "$COMFY_VENV/bin/python" ]] || die "ComfyUI is not installed: run bin/setup.sh --undress-only"
   log "[$JOB] auto-mask (segformer clothes)"
   WORKSPACE="$WS" "$COMFY_VENV/bin/python" "$REPO_DIR/bin/clothes_mask.py" \
-    --image "$photo" --out "$DIR/mask.png" --model "$MODELS_DIR/hf/segformer_clothes" --dilate "$DILATE"
+    --image "$photo" --out "$DIR/mask.png" --skin-out "$DIR/skin_mask.png" \
+    --model "$MODELS_DIR/hf/segformer_clothes" --dilate "$DILATE"
 }
 
 make_auto_prompt() {
@@ -151,6 +153,12 @@ photo="$(find_photo)"
 mask="$DIR/mask.png"
 if ((AUTO_MASK)) && [[ ! -f "$mask" ]]; then make_auto_mask "$photo"; fi
 [[ -f "$mask" ]] || die "mask.png not found in $DIR: run --prep, paint the clothes and download mask.png"
+if ((SKIN_MATCH)) && [[ ! -f "$DIR/skin_mask.png" ]]; then
+  # Manual mask: still need a skin mask for the colour transfer.
+  "$COMFY_VENV/bin/python" "$REPO_DIR/bin/clothes_mask.py" --image "$photo" \
+    --out "$DIR/mask_auto.png" --skin-out "$DIR/skin_mask.png" \
+    --model "$MODELS_DIR/hf/segformer_clothes" --dilate 0 >/dev/null
+fi
 if ((AUTO_PROMPT)) && [[ -z "$PROMPT" ]]; then
   caption="$(make_auto_prompt "$photo")"
   PROMPT="${caption}, nude, natural body, bare skin, realistic skin texture, same pose, same lighting, same background"
@@ -178,6 +186,17 @@ rm -rf "$DIR/undress"
 WORKSPACE="$WS" COMFY_OUT="$COMFY_OUT" "$COMFY_VENV/bin/python" "$REPO_DIR/bin/comfy.py" "${args[@]}"
 if ((DRY_RUN)); then exit 0; fi
 
-cp -f "$DIR/undress/undressed_01.png" "$DIR/undressed.png"
+if ((SKIN_MATCH)) && [[ -f "$DIR/skin_mask.png" ]]; then
+  for f in "$DIR"/undress/undressed_*.png; do
+    [[ -f "$f" ]] || continue
+    base="$(basename "$f")"
+    "$COMFY_VENV/bin/python" "$REPO_DIR/bin/skin_match.py" \
+      --original "$photo" --generated "$f" --clothes-mask "$mask" \
+      --skin-mask "$DIR/skin_mask.png" --out "$DIR/undress/matched_${base#undressed_}"
+  done
+  cp -f "$DIR/undress/matched_01.png" "$DIR/undressed.png"
+else
+  cp -f "$DIR/undress/undressed_01.png" "$DIR/undressed.png"
+fi
 ok "[$JOB] $DIR/undressed.png"
 echo "  download: rsync -avP pod:$DIR/undressed.png pod:$DIR/undress/ ./$JOB/"

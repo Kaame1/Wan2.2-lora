@@ -109,7 +109,9 @@ PIPELINES: list[dict] = [
             {"name": "controlnet", "type": "bool", "default": True,
              "label": "ControlNet позы (сохранять положение тела)"},
             {"name": "long_side", "type": "int", "default": 1280, "label": "Разрешение, длинная сторона"},
-            {"name": "dilate", "type": "int", "default": 8, "label": "Расширить авто-маску, px"},
+            {"name": "dilate", "type": "int", "default": 12, "label": "Расширить авто-маску, px"},
+            {"name": "skin_match", "type": "bool", "default": True,
+             "label": "Подгонять цвет кожи тела под лицо"},
             {"name": "count", "type": "int", "default": 4, "label": "Вариантов"},
             {"name": "seed", "type": "int", "default": 42, "label": "Seed"},
             {"name": "steps", "type": "int", "default": 30, "label": "Шаги"},
@@ -269,7 +271,7 @@ def prep(pipeline_id: str, job: dict) -> list[str] | None:
         _link_input(job["inputs"]["photo"], job_dir, "photo")
         argv = ["bash", "bin/undress.sh", job["id"], "--prep"]
         if params.get("auto_mask", True):
-            argv += ["--auto-mask", "--dilate", str(max(0, int(params.get("dilate", 8))))]
+            argv += ["--auto-mask", "--dilate", str(max(0, int(params.get("dilate", 12))))]
         return argv
 
     if pipeline_id == "video_undress":
@@ -348,13 +350,15 @@ def run(pipeline_id: str, job: dict, points: list[dict], mask_path: str | None) 
                 "--grow", str(max(0, int(params.get("grow", 6)))),
                 "--long-side", str(max(512, int(params.get("long_side", 1280))))]
         if params.get("auto_mask", True):
-            argv += ["--auto-mask", "--dilate", str(max(0, int(params.get("dilate", 8))))]
+            argv += ["--auto-mask", "--dilate", str(max(0, int(params.get("dilate", 12))))]
         if params.get("auto_prompt", True):
             argv += ["--auto-prompt"]
         if params.get("controlnet", True):
             argv += ["--controlnet-strength", str(float(params.get("controlnet_strength", 0.7)))]
         else:
             argv += ["--no-controlnet"]
+        if not params.get("skin_match", True):
+            argv += ["--no-skin-match"]
         prompt = str(params.get("prompt") or "").strip()
         if prompt:
             argv += ["--prompt", prompt]
