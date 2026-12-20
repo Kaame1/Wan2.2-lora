@@ -161,7 +161,7 @@ if ((SKIN_MATCH)) && [[ ! -f "$DIR/skin_mask.png" ]]; then
 fi
 if ((AUTO_PROMPT)) && [[ -z "$PROMPT" ]]; then
   caption="$(make_auto_prompt "$photo")"
-  PROMPT="${caption}, nude, natural body, bare skin, realistic skin texture, same pose, same lighting, same background"
+  PROMPT="${caption}, nude, natural body, bare skin, natural pubic hair, realistic skin texture, same pose, same lighting, same background"
   log "[$JOB] prompt: $PROMPT"
 fi
 

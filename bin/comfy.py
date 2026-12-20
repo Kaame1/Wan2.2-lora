@@ -47,7 +47,7 @@ T2V_NEGATIVE = WAN_NEGATIVE + (
 
 SDXL_NEGATIVE = (
     "clothes, dress, shirt, t-shirt, bra, panties, underwear, jeans, skirt, jacket, text, watermark, logo, "
-    "deformed, bad anatomy, extra limbs, blurry, low quality"
+    "shaved, hairless, smooth pubic area, deformed, bad anatomy, extra limbs, blurry, low quality"
 )
 
 # Model file names as listed in config/models.tsv.
@@ -513,7 +513,7 @@ def main():
     i = sub.add_parser("inpaint", help="SDXL inpainting: repaint the masked area (e.g. remove clothes)")
     i.add_argument("--image", type=Path, required=True, help="source photo")
     i.add_argument("--mask", type=Path, required=True, help="white = repaint, black = keep")
-    i.add_argument("--prompt", default="nude, natural body, bare skin, photorealistic, same pose, same background")
+    i.add_argument("--prompt", default="nude, natural body, bare skin, natural pubic hair, photorealistic, same pose, same background")
     i.add_argument("--negative", default=SDXL_NEGATIVE)
     i.add_argument("--width", type=int, default=0, help="0 = compute from the photo (long side 1024)")
     i.add_argument("--height", type=int, default=0)
