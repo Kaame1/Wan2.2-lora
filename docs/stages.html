@@ -98,6 +98,7 @@ html { scroll-behavior: smooth; }
 <li><a href="#полный-ролик">Полный ролик</a></li>
 <li><a href="#несколько-людей-в-кадре">Несколько людей в кадре</a></li>
 <li><a href="#проверка-фото">Проверка фото</a></li>
+<li><a href="#волосы-и-макияж">Волосы и макияж</a></li>
 <li><a href="#флаги">Флаги</a></li>
 <li><a href="#если-что-то-не-так">Если что-то не так</a></li>
 <li><a href="#время-и-деньги-a40">Время и деньги (A40)</a></li>
@@ -360,6 +361,10 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 <h3 id="проверка-фото">Проверка фото</h3>
 <p>Если фото лица меньше 512 px по длинной стороне, в логе подготовки будет предупреждение
 «source photo … is small». Бери фото крупнее — иначе лицо в результате будет мыльным.</p>
+<h3 id="волосы-и-макияж">Волосы и макияж</h3>
+<p>FaceFusion меняет <strong>только лицо</strong>. Волосы остаются от видео; макияж переносится с фото, но
+enhancer его сглаживает. Чтобы сохранить макияж: <code>--weight 1.0</code>, <code>--enhancer codeformer --blend 60</code>
+или <code>--no-enhancer</code>. Чтобы перенести волосы и одежду — нужен Animate (сценарий 3).</p>
 <h3 id="флаги">Флаги</h3>
 <div class="table-wrap"><table>
 <thead>
@@ -399,6 +404,26 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 <td><code>--selector</code></td>
 <td><code>reference</code></td>
 <td><code>reference</code> (одно лицо), <code>one</code>, <code>many</code> (все)</td>
+</tr>
+<tr>
+<td><code>--model</code></td>
+<td><code>hyperswap_1a_256</code></td>
+<td><code>inswapper_128</code> часто ближе к источнику</td>
+</tr>
+<tr>
+<td><code>--weight</code></td>
+<td>1.0</td>
+<td>сила свопа (0–1)</td>
+</tr>
+<tr>
+<td><code>--enhancer</code> / <code>--blend</code></td>
+<td><code>gpen_bfr_512</code> / 80</td>
+<td><code>codeformer</code>/<code>none</code> сохраняют макияж лучше</td>
+</tr>
+<tr>
+<td><code>--mask-types</code></td>
+<td><code>box occlusion</code></td>
+<td>добавить <code>region</code> для аккуратных краёв</td>
 </tr>
 <tr>
 <td><code>--start</code> / <code>--max-seconds</code></td>

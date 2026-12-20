@@ -165,6 +165,12 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 Если фото лица меньше 512 px по длинной стороне, в логе подготовки будет предупреждение
 «source photo … is small». Бери фото крупнее — иначе лицо в результате будет мыльным.
 
+### Волосы и макияж
+
+FaceFusion меняет **только лицо**. Волосы остаются от видео; макияж переносится с фото, но
+enhancer его сглаживает. Чтобы сохранить макияж: `--weight 1.0`, `--enhancer codeformer --blend 60`
+или `--no-enhancer`. Чтобы перенести волосы и одежду — нужен Animate (сценарий 3).
+
 ### Флаги
 
 | Флаг | По умолчанию | Что это |
@@ -175,6 +181,10 @@ bash /workspace/Wan2.2-lora/bin/face_swap.sh p1_test01 \
 | `--face-position N` | 0 | какое лицо на опорном кадре |
 | `--reference-frame N` | 0 | номер опорного кадра |
 | `--selector` | `reference` | `reference` (одно лицо), `one`, `many` (все) |
+| `--model` | `hyperswap_1a_256` | `inswapper_128` часто ближе к источнику |
+| `--weight` | 1.0 | сила свопа (0–1) |
+| `--enhancer` / `--blend` | `gpen_bfr_512` / 80 | `codeformer`/`none` сохраняют макияж лучше |
+| `--mask-types` | `box occlusion` | добавить `region` для аккуратных краёв |
 | `--start` / `--max-seconds` | 0 / 0 | вырезать кусок (0 — весь ролик) |
 | `--scale` | 1.0 | масштаб выхода |
 | `--nsfw-check` | выкл. | вернуть NSFW-проверку FaceFusion |

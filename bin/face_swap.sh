@@ -13,7 +13,11 @@
 #   bash bin/face_swap.sh JOB --hq            higher quality (slower): 512 boost + gpen_bfr_512
 #   bash bin/face_swap.sh JOB --fast          quick look: inswapper_128 + gfpgan_1.4 + 256 boost
 #   bash bin/face_swap.sh JOB --face-position N   which face on the reference frame (0 = largest)
+#   bash bin/face_swap.sh JOB --reference-frame N  reference frame number (default 0)
 #   bash bin/face_swap.sh JOB --selector one|many|reference   default: reference (track one face)
+#   bash bin/face_swap.sh JOB --model inswapper_128|hyperswap_1a_256|...  --weight 1.0
+#   bash bin/face_swap.sh JOB --enhancer gpen_bfr_512|gpen_bfr_256|gfpgan_1.4|codeformer|none --blend 80
+#   bash bin/face_swap.sh JOB --mask-types "box occlusion region"   --no-enhancer
 #   bash bin/face_swap.sh --queue FILE        one job per line, e.g.  p1_test01 --source face.jpg
 #   bash bin/face_swap.sh JOB --dry-run       print the FaceFusion command only
 #   bash bin/face_swap.sh JOB --nsfw-check    keep FaceFusion's NSFW guard (off by default:
@@ -21,10 +25,11 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-usage() { sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 JOBS=() SOURCES=() TARGET="" START=0 MAX_SECONDS=0 SCALE=1.0
 POSITION=0 REF_FRAME=0 SELECTOR="reference" MODEL="" BOOST="" ENHANCER="" BLEND=80
+WEIGHT=1.0 MASK_TYPES="box occlusion" ENHANCER_ON=1
 HQ=0 FAST=0 DRY_RUN=0 QUEUE_FILE="" NSFW_CHECK=0
 
 val() { [[ $# -ge 2 && "$2" != --* ]] || die "$1 needs a value"; printf '%s' "$2"; }
@@ -48,6 +53,9 @@ while (($#)); do
     --boost)       BOOST="$(val "$@")"; shift ;;
     --enhancer)    ENHANCER="$(val "$@")"; shift ;;
     --blend)       BLEND="$(val "$@")"; shift ;;
+    --weight)      WEIGHT="$(val "$@")"; shift ;;
+    --mask-types)  MASK_TYPES="$(val "$@")"; shift ;;
+    --no-enhancer) ENHANCER_ON=0 ;;
     --hq)          HQ=1 ;;
     --fast)        FAST=1 ;;
     --queue)       QUEUE_FILE="$(val "$@")"; shift ;;
@@ -63,8 +71,11 @@ done
 is_int()   { [[ "$1" =~ ^[0-9]+$ ]]; }
 is_num()   { [[ "$1" =~ ^[0-9]*\.?[0-9]+$ ]]; }
 is_int "$POSITION" && is_int "$REF_FRAME" && is_int "$BLEND" || die "position/frame/blend must be whole numbers"
-is_num "$START" && is_num "$MAX_SECONDS" && is_num "$SCALE" || die "start/max-seconds/scale must be numbers"
+is_num "$START" && is_num "$MAX_SECONDS" && is_num "$SCALE" && is_num "$WEIGHT" \
+  || die "start/max-seconds/scale/weight must be numbers"
 [[ "$SELECTOR" =~ ^(one|many|reference)$ ]] || die "--selector must be one, many or reference"
+[[ "$MASK_TYPES" =~ ^(box|occlusion|region)( (box|occlusion|region))*$ ]] \
+  || die "--mask-types: box, occlusion, region (space separated)"
 
 # Defaults: high quality unless --fast; --hq pushes the enhancer and boost further.
 if ((FAST)); then
@@ -74,6 +85,7 @@ elif ((HQ)); then
 else
   MODEL="${MODEL:-hyperswap_1a_256}"; BOOST="${BOOST:-256x256}"; ENHANCER="${ENHANCER:-gfpgan_1.4}"
 fi
+[[ "$ENHANCER" == "none" ]] && ENHANCER_ON=0
 
 # onnxruntime-gpu needs CUDA/cuDNN shared libs. Prefer the ones installed into the venv
 # (nvidia-*-cu12 wheels), then the system CUDA toolkit.
@@ -151,13 +163,21 @@ run_job() {
     runner=(-c "import facefusion.content_analyser as ca; ca.analyse_video = lambda *a, **k: False; from facefusion import core; core.cli()")
   fi
 
+  local processors=(face_swapper)
+  local enh=()
+  if ((ENHANCER_ON)); then
+    processors+=(face_enhancer)
+    enh=(--face-enhancer-model "$ENHANCER" --face-enhancer-blend "$BLEND")
+  fi
+  local mask_arr=($MASK_TYPES)
+
   local cmd=("$FACE_FUSION_VENV/bin/python" "${runner[@]}" headless-run
     -s "${RESOLVED_SOURCES[@]}" -t "$input" -o "$out"
-    --processors face_swapper face_enhancer
-    --face-swapper-model "$MODEL" --face-swapper-pixel-boost "$BOOST"
-    --face-enhancer-model "$ENHANCER" --face-enhancer-blend "$BLEND"
+    --processors "${processors[@]}"
+    --face-swapper-model "$MODEL" --face-swapper-pixel-boost "$BOOST" --face-swapper-weight "$WEIGHT"
+    "${enh[@]}"
     --face-selector-mode "$SELECTOR" --reference-face-position "$POSITION" --reference-frame-number "$REF_FRAME"
-    --face-mask-types box occlusion
+    --face-mask-types "${mask_arr[@]}"
     --execution-providers cuda --execution-thread-count "$threads"
     --output-video-encoder libx264 --output-video-quality 95 --output-video-preset medium
     --output-video-scale "$SCALE" --temp-path "$dir/tmp" --log-level info)

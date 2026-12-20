@@ -83,6 +83,17 @@ PIPELINES: list[dict] = [
             {"name": "start", "type": "int", "default": 0, "label": "Начать с секунды"},
             {"name": "selector", "type": "text", "default": "reference", "label": "Режим лиц",
              "choices": ["reference", "one", "many"]},
+            {"name": "model", "type": "text", "default": "hyperswap_1a_256", "label": "Модель свопа",
+             "choices": ["hyperswap_1a_256", "hyperswap_1b_256", "hyperswap_1c_256",
+                         "inswapper_128", "inswapper_128_fp16", "uniface_256",
+                         "simswap_256", "ghost_3_256"]},
+            {"name": "swapper_weight", "type": "float", "default": 1.0,
+             "label": "Сила свопа (0–1, больше = ближе к источнику)"},
+            {"name": "enhancer", "type": "text", "default": "gpen_bfr_512", "label": "Улучшайзер",
+             "choices": ["gpen_bfr_512", "gpen_bfr_256", "gfpgan_1.4", "codeformer", "none"]},
+            {"name": "enhancer_blend", "type": "int", "default": 80, "label": "Blend улучшайзера"},
+            {"name": "mask_types", "type": "text", "default": "box occlusion", "label": "Маска лица",
+             "choices": ["box occlusion", "box occlusion region", "box"]},
         ],
         "picker": "point",
         "outputs": [
@@ -336,7 +347,12 @@ def run(pipeline_id: str, job: dict, points: list[dict], mask_path: str | None) 
                 "--source", *sources,
                 "--selector", str(params.get("selector", "reference")),
                 "--face-position", str(face_pos),
-                "--reference-frame", str(frame_index)]
+                "--reference-frame", str(frame_index),
+                "--model", str(params.get("model", "hyperswap_1a_256")),
+                "--weight", str(float(params.get("swapper_weight", 1.0))),
+                "--enhancer", str(params.get("enhancer", "gpen_bfr_512")),
+                "--blend", str(int(params.get("enhancer_blend", 80))),
+                "--mask-types", str(params.get("mask_types", "box occlusion"))]
         if params.get("hq"):
             argv += ["--hq"]
         return argv
